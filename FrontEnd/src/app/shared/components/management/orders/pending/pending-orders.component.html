@@ -1,0 +1,87 @@
+<div class="saas-page">
+  <!-- Header -->
+  <div class="saas-page-header">
+    <div>
+      <h1 class="saas-title">Pending Release Queue</h1>
+      <p class="saas-subtitle">Review incoming orders and release them to sellers for quoting.</p>
+    </div>
+    <div class="flex items-center gap-2.5">
+      <a routerLink="/management/orders" class="saas-btn-secondary">All Orders</a>
+      <a routerLink="/management/orders/add" class="saas-btn-primary">
+        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+        </svg>
+        Add Order
+      </a>
+    </div>
+  </div>
+
+  <!-- Feedback Alerts -->
+  <div *ngIf="successMessage" class="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+    {{ successMessage }}
+  </div>
+  <div *ngIf="errorMessage" class="flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+    {{ errorMessage }}
+  </div>
+
+  <!-- Search Toolbar -->
+  <div class="saas-toolbar">
+    <div class="relative flex-1 min-w-[220px]">
+      <svg class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+      </svg>
+      <input type="text" placeholder="Search pending queue by order number..." [(ngModel)]="searchTerm" (keyup)="onSearch()" class="saas-input pl-10" />
+    </div>
+    <span class="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-bold text-amber-800 tabular-nums">
+      <span class="h-2 w-2 rounded-full bg-amber-500 animate-pulse"></span>
+      {{ filteredItems.length }} awaiting release
+    </span>
+  </div>
+
+  <!-- Loading -->
+  <div *ngIf="loading" class="saas-card py-16 flex flex-col items-center justify-center gap-3">
+    <div class="h-8 w-8 border-3 border-brand-600 border-t-transparent rounded-full animate-spin"></div>
+    <span class="text-xs font-semibold text-slate-500">Loading release queue...</span>
+  </div>
+
+  <!-- Empty -->
+  <div *ngIf="!loading && filteredItems.length === 0" class="saas-card py-16 text-center">
+    <p class="text-sm font-bold text-slate-800">Queue is empty</p>
+    <p class="text-xs text-slate-400 mt-1">All created orders have already been released to sellers.</p>
+  </div>
+
+  <!-- Action Queue Card Grid -->
+  <div *ngIf="!loading && filteredItems.length > 0" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+    <div *ngFor="let item of filteredItems"
+      class="saas-card saas-card-hover border-l-4 border-l-amber-400 p-5 flex flex-col justify-between gap-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span class="inline-flex rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-brand-300 tabular-nums">
+            {{ item.orderNumber }}
+          </span>
+          <p class="text-xs font-medium text-slate-500 mt-2">
+            Created {{ item.createdAt | date: 'MMM dd, yyyy • hh:mm a' }}
+          </p>
+        </div>
+        <span class="saas-badge-warning">
+          {{ item.status | titlecase }}
+        </span>
+      </div>
+
+      <div class="rounded-xl bg-slate-50 border border-slate-100 px-3.5 py-2.5 flex items-center justify-between">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Order Total</span>
+        <span class="font-display text-lg font-extrabold text-slate-900 tabular-nums">Rs. {{ item.totalAmount | number:'1.2-2' }}</span>
+      </div>
+
+      <div class="flex items-center gap-2 pt-1">
+        <button [disabled]="releasingId === item.id" (click)="release(item.id!)"
+          class="flex-1 saas-btn-primary h-9 text-xs">
+          {{ releasingId === item.id ? 'Releasing...' : 'Release to Sellers' }}
+        </button>
+        <button (click)="delete(item.id!)" class="saas-btn-danger h-9 px-3 text-xs">
+          Delete
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

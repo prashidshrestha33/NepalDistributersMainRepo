@@ -1,0 +1,240 @@
+<div class="saas-page">
+  <!-- Header -->
+  <div class="saas-page-header">
+    <div>
+      <h1 class="saas-title">Partner Companies</h1>
+      <p class="saas-subtitle">Review registrations, assign tiers, and manage partner workspaces.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="inline-flex items-center gap-1.5 rounded-full bg-white border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-theme-xs">
+        Total: <strong class="tabular-nums">{{ company.length }}</strong>
+      </span>
+      <span class="inline-flex items-center gap-1.5 rounded-full bg-brand-50 border border-brand-100 px-3 py-1.5 text-xs font-semibold text-brand-700">
+        Showing: <strong class="tabular-nums">{{ filteredCompany.length }}</strong>
+      </span>
+    </div>
+  </div>
+
+  <!-- Toolbar -->
+  <div class="saas-toolbar">
+    <div class="relative flex-1 min-w-[220px]">
+      <svg class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m2.1-5.4a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0z" />
+      </svg>
+      <input type="text" placeholder="Search companies by name, contact, or phone..."
+        [(ngModel)]="searchTerm" (keyup)="onSearch()" class="saas-input pl-10" />
+    </div>
+    <button type="button" (click)="onSort('name')" class="saas-btn-secondary h-10 text-xs">Sort Name</button>
+    <button type="button" (click)="onSort('companyType')" class="saas-btn-secondary h-10 text-xs">Sort Type</button>
+  </div>
+
+  <!-- Error -->
+  <div *ngIf="error" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+    {{ error }}
+  </div>
+
+  <!-- Modern 3-Column Partner Card Grid -->
+  <div class="relative min-h-[200px]">
+    <div *ngIf="loading" class="absolute inset-0 bg-white/75 backdrop-blur-xs z-20 flex flex-col items-center justify-center rounded-2xl">
+      <div class="w-8 h-8 border-3 border-brand-600 border-t-transparent rounded-full animate-spin"></div>
+      <span class="mt-3 text-xs font-semibold text-slate-600">Loading partners...</span>
+    </div>
+
+    <div *ngIf="!loading && filteredCompany.length === 0" class="saas-card py-16 text-center">
+      <p class="text-sm font-bold text-slate-700">No companies found</p>
+      <p class="text-xs text-slate-400 mt-1">Try adjusting your search query.</p>
+    </div>
+
+    <div *ngIf="filteredCompany.length > 0" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div *ngFor="let Company of filteredCompany | slice: (currentPage - 1) * itemsPerPage : currentPage * itemsPerPage"
+        class="saas-card saas-card-hover overflow-hidden flex flex-col border-t-4"
+        [ngClass]="{
+          'border-t-emerald-500': Company.approveFg?.toUpperCase() === 'Y',
+          'border-t-rose-500': Company.approveFg?.toUpperCase() === 'N',
+          'border-t-amber-400': !Company.approveFg
+        }">
+        <div class="p-5 flex-1 flex flex-col">
+          <!-- Top: Avatar + Name + Status -->
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-800 to-brand-700 text-white font-display font-extrabold text-base shadow-sm">
+                {{ Company.name?.charAt(0) | uppercase }}
+              </div>
+              <div class="min-w-0">
+                <h3 class="font-display text-sm font-bold text-slate-900 truncate">{{ Company.name }}</h3>
+                <p class="text-xs text-slate-500 truncate">{{ Company.contactPerson || 'No contact listed' }}</p>
+              </div>
+            </div>
+            <span class="shrink-0"
+              [ngClass]="{
+                'saas-badge-success': Company.approveFg?.toUpperCase() === 'Y',
+                'saas-badge-danger': Company.approveFg?.toUpperCase() === 'N',
+                'saas-badge-warning': !Company.approveFg
+              }">
+              {{ Company.approveFg?.toUpperCase() === 'Y' ? 'Approved' : Company.approveFg?.toUpperCase() === 'N' ? 'Rejected' : 'Pending' }}
+            </span>
+          </div>
+
+          <!-- Mid Meta Chips -->
+          <div class="mt-4 grid grid-cols-2 gap-2.5">
+            <div class="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Type</p>
+              <p class="text-xs font-bold text-slate-800 mt-0.5 uppercase">{{ Company.companyType || '—' }}</p>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Credits / Tier</p>
+              <p class="text-xs font-bold text-slate-900 mt-0.5 tabular-nums">
+                {{ Company.credits }}
+                <span class="text-[10px] font-bold ml-1"
+                  [ngClass]="{
+                    'text-brand-600': (Company.credits ?? 0) <= 3,
+                    'text-slate-500': (Company.credits ?? 0) > 3 && (Company.credits ?? 0) <= 4,
+                    'text-amber-600': (Company.credits ?? 0) > 4
+                  }">
+                  {{ (Company.credits ?? 0) <= 3 ? 'BASIC' : (Company.credits ?? 0) <= 4 ? 'SILVER' : 'GOLD' }}
+                </span>
+              </p>
+            </div>
+          </div>
+
+          <!-- Bottom Action Bar -->
+          <div class="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
+            <span class="text-[11px] font-medium text-slate-400">
+              {{ Company.approveTs ? (Company.approveTs | date:'MMM dd, yyyy') : 'Awaiting approval' }}
+            </span>
+            <div class="flex items-center gap-1">
+              <button *ngIf="isAdmin" (click)="openApproveModal(Company.id!)" title="Review / Approve"
+                class="saas-icon-btn bg-emerald-50 text-emerald-600 hover:bg-emerald-100">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+              </button>
+              <button (click)="openCompanyProfile(Company.id!)" title="View Profile"
+                class="saas-icon-btn bg-slate-100 text-slate-600 hover:bg-brand-50 hover:text-brand-600">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+              </button>
+              <button (click)="openUsersList(Company.id!)" title="Users List"
+                class="saas-icon-btn bg-sky-50 text-sky-600 hover:bg-sky-100">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857" /></svg>
+              </button>
+              <button (click)="openRegisterUser(Company.id!)" title="Invite User"
+                class="saas-icon-btn bg-amber-50 text-amber-600 hover:bg-amber-100">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pagination -->
+  <div *ngIf="!loading && company.length > 0" class="saas-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <div class="text-xs font-semibold text-slate-500">Page <span class="text-slate-900">{{ currentPage }}</span> of <span class="text-slate-900">{{ totalPages || 1 }}</span></div>
+    <div class="flex items-center gap-1.5">
+      <button (click)="onPageChange(currentPage - 1)" [disabled]="currentPage === 1" class="saas-btn-secondary h-8 px-3 text-xs">Previous</button>
+      <ng-container *ngFor="let page of [].constructor(totalPages); let i = index">
+        <button *ngIf="i + 1 === 1 || i + 1 === totalPages || (i + 1 >= currentPage - 1 && i + 1 <= currentPage + 1)"
+          (click)="onPageChange(i + 1)"
+          [ngClass]="currentPage === i + 1 ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'"
+          class="h-8 w-8 flex items-center justify-center rounded-lg font-semibold text-xs">
+          {{ i + 1 }}
+        </button>
+      </ng-container>
+      <button (click)="onPageChange(currentPage + 1)" [disabled]="currentPage === totalPages" class="saas-btn-secondary h-8 px-3 text-xs">Next</button>
+    </div>
+  </div>
+
+  <!-- Success Modal -->
+  <div *ngIf="successModal2" class="fixed inset-0 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm z-50 p-4">
+    <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-theme-lg text-center w-full max-w-sm">
+      <h3 class="font-display text-lg font-bold text-slate-900">Success</h3>
+      <p class="text-sm text-slate-500 mt-1 mb-5">{{ successMessage2 }}</p>
+      <button class="saas-btn-primary w-full" (click)="successModal2 = false">Done</button>
+    </div>
+  </div>
+
+  <!-- Approve Company Modal -->
+  <div *ngIf="showApproveModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-theme-lg w-full max-w-3xl max-h-[90vh] overflow-y-auto saas-scroll">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+        <h2 class="font-display text-lg font-bold text-slate-900">Review Company</h2>
+        <button (click)="closeApproveModal()" class="saas-icon-btn">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="p-6">
+        <div class="rounded-xl border border-slate-200 overflow-hidden mb-6">
+          <table class="w-full text-sm">
+            <tbody class="divide-y divide-slate-100">
+              <tr><th class="bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 w-44">Name</th><td class="px-4 py-3 font-medium text-slate-900">{{ companylst.name || '-' }}</td></tr>
+              <tr><th class="bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Email</th><td class="px-4 py-3 text-slate-700">{{ companylst.email || '-' }}</td></tr>
+              <tr><th class="bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Mobile Phone</th><td class="px-4 py-3 text-slate-700">{{ companylst.mobilePhone || '-' }}</td></tr>
+              <tr><th class="bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Contact Person</th><td class="px-4 py-3 text-slate-700">{{ companylst.contactPerson || '-' }}</td></tr>
+              <tr><th class="bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Location</th><td class="px-4 py-3 text-slate-700">{{ companylst.location || '-' }}</td></tr>
+              <tr>
+                <th class="bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
+                <td class="px-4 py-3"><span class="saas-badge-info">{{ companylst.status | titlecase }}</span></td>
+              </tr>
+              <tr>
+                <th class="bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Google Map</th>
+                <td class="px-4 py-3">
+                  <iframe *ngIf="getGoogleMapUrl(companylst.googleMapLocation) as mapUrl" [src]="mapUrl | safeHtml:'url'" class="w-full h-48 border border-slate-200 rounded-xl" loading="lazy"></iframe>
+                  <span *ngIf="!getGoogleMapUrl(companylst.googleMapLocation)" class="text-slate-400 text-xs">No map available</span>
+                </td>
+              </tr>
+              <tr>
+                <th class="bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Document</th>
+                <td class="px-4 py-3">
+                  <ng-container *ngIf="companylst.registrationDocument; else noDoc">
+                    <img *ngIf="isImage(companylst.registrationDocument)" [src]="getImageUrl(companylst.registrationDocument)" class="max-w-xs max-h-40 rounded-xl border border-slate-200 cursor-pointer" (click)="openImage(companylst.registrationDocument)" />
+                    <a *ngIf="isPDF(companylst.registrationDocument)" [href]="getImageUrl(companylst.registrationDocument)" target="_blank" class="text-brand-600 font-semibold hover:underline">View PDF Document</a>
+                  </ng-container>
+                  <ng-template #noDoc><span class="text-slate-400 text-xs">No document uploaded</span></ng-template>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="flex justify-end gap-2.5">
+          <button (click)="closeApproveModal()" class="saas-btn-secondary">Cancel</button>
+          <button (click)="openApprovestep1Modal('r')" class="saas-btn-danger">Reject</button>
+          <button (click)="openApprovestep1Modal('a')" class="saas-btn bg-emerald-600 text-white hover:bg-emerald-700">Approve</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Approve / Reject Step Modal -->
+  <div *ngIf="showApproveModal1" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-theme-lg w-full max-w-2xl p-6 custompopupmodel1">
+      <div class="flex items-center justify-between mb-5">
+        <h2 class="font-display text-lg font-bold" [ngClass]="isreject ? 'text-rose-700' : 'text-slate-900'">
+          {{ isreject ? 'Reject Company' : 'Approve Company' }}
+        </h2>
+        <button (click)="closeApproveModal()" class="saas-icon-btn">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="mb-6">
+        <div class="w-full" *ngIf="!isreject">
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Assign Categories</label>
+          <ng-select [items]="nestedCategories" bindLabel="name" bindValue="id" [multiple]="true"
+            [closeOnSelect]="false" [searchable]="true" placeholder="Select categories"
+            [(ngModel)]="selectedCategoryIds" (change)="onCategoryChange()" class="w-full Selectorcustom">
+            <ng-template ng-label-tmp let-item="item"><span [style.paddingLeft.px]="(item.depth || 0) * 10">{{ item.name }}</span></ng-template>
+            <ng-template ng-option-tmp let-item="item"><span [style.paddingLeft.px]="(item.depth || 0) * 20">{{ item.name }}</span></ng-template>
+          </ng-select>
+        </div>
+        <div class="w-full" *ngIf="isreject">
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Reject Reason</label>
+          <textarea [(ngModel)]="rejectReason" name="rejectReason" rows="3" placeholder="Enter rejection reason..." class="saas-input h-auto py-3 resize-none"></textarea>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2.5">
+        <button (click)="closeApproveModal()" class="saas-btn-secondary">Cancel</button>
+        <button (click)="confirmApprove()" class="saas-btn text-white" [ngClass]="isreject ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'">
+          {{ isreject ? 'Confirm Reject' : 'Confirm Approve' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,228 @@
+<div class="saas-page">
+  <!-- Header -->
+  <div class="saas-page-header">
+    <div>
+      <h1 class="saas-title">Track Your Order</h1>
+      <p class="saas-subtitle">Select an order from the list to view live fulfillment progress and delivery details.</p>
+    </div>
+    <div class="inline-flex items-center gap-2 rounded-full bg-white border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-600 shadow-theme-xs">
+      <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+      <span class="tabular-nums">{{ orders.length }} confirmed orders</span>
+    </div>
+  </div>
+
+  <!-- Master-Detail Split Grid -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <!-- Left 4 Cols: Searchable Orders List -->
+    <div class="lg:col-span-4 saas-card overflow-hidden flex flex-col">
+      <div class="p-3.5 border-b border-slate-100 bg-slate-50/70">
+        <div class="relative">
+          <svg class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input type="text" [(ngModel)]="orderSearchTerm" placeholder="Search PO # or status..."
+            class="saas-input h-9 pl-9 text-xs bg-white" />
+        </div>
+      </div>
+
+      <div class="max-h-[560px] overflow-y-auto saas-scroll divide-y divide-slate-100">
+        <div *ngIf="filteredOrders.length === 0" class="py-12 px-4 text-center">
+          <p class="text-xs font-semibold text-slate-600">No confirmed orders available</p>
+          <p class="text-[11px] text-slate-400 mt-1">Confirmed orders will appear here for tracking.</p>
+        </div>
+
+        <button
+          *ngFor="let order of filteredOrders"
+          type="button"
+          (click)="selectOrderFromList(order.orderId)"
+          class="w-full text-left p-4 transition-all hover:bg-slate-50 border-l-4"
+          [ngClass]="selectedOrderId == order.orderId ? 'bg-brand-50/60 border-l-brand-600' : 'border-l-transparent'">
+          <div class="flex items-start justify-between gap-2">
+            <span class="font-display text-sm font-bold text-slate-900 tabular-nums">{{ order.poNumber }}</span>
+            <span class="saas-badge-info text-[10px]">{{ order.status || 'Active' }}</span>
+          </div>
+          <div class="mt-2 flex items-center justify-between text-xs">
+            <span class="text-slate-500">{{ order.createdAt ? (order.createdAt | date:'MMM d, y') : 'Recent' }}</span>
+            <span class="font-bold text-slate-900 tabular-nums">Rs. {{ order.totalAmount | number:'1.2-2' }}</span>
+          </div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Right 8 Cols: Tracking Canvas -->
+    <div class="lg:col-span-8 space-y-5">
+      <!-- Loading -->
+      <div *ngIf="loading" class="saas-card py-20 flex flex-col items-center justify-center gap-3">
+        <div class="w-9 h-9 border-3 border-brand-600 border-t-transparent rounded-full animate-spin"></div>
+        <p class="text-xs font-semibold text-slate-500">Fetching live order updates...</p>
+      </div>
+
+      <!-- Error -->
+      <div *ngIf="error" class="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-800 flex items-start gap-3">
+        <svg class="w-5 h-5 text-rose-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+        </svg>
+        <div>
+          <h3 class="font-bold text-sm">Error Occurred</h3>
+          <p class="text-xs mt-1">{{ error }}</p>
+        </div>
+      </div>
+
+      <!-- Empty State (Proper Tracking Package/Route Icon!) -->
+      <div *ngIf="!selectedOrderId && !loading && !error" class="saas-card p-10 sm:p-14 text-center flex flex-col items-center">
+        <div class="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-50 to-sky-50 border border-brand-100 text-brand-600 mb-5 shadow-theme-xs">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" />
+          </svg>
+        </div>
+        <h3 class="font-display text-xl font-extrabold text-slate-900">Select an order to track</h3>
+        <p class="text-sm text-slate-500 max-w-sm mt-1.5">
+          Pick any confirmed order on the left panel to inspect live delivery stages, seller details, and invoice summary.
+        </p>
+
+        <!-- Preview Steps -->
+        <div class="mt-8 grid grid-cols-3 gap-3 w-full max-w-md text-left">
+          <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+            <span class="flex h-6 w-6 items-center justify-center rounded-full bg-brand-100 text-brand-700 text-[10px] font-bold mb-2">1</span>
+            <p class="text-xs font-bold text-slate-800">Confirmed</p>
+            <p class="text-[10.5px] text-slate-400">Seller accepted</p>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+            <span class="flex h-6 w-6 items-center justify-center rounded-full bg-sky-100 text-sky-700 text-[10px] font-bold mb-2">2</span>
+            <p class="text-xs font-bold text-slate-800">In Transit</p>
+            <p class="text-[10.5px] text-slate-400">Out for delivery</p>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+            <span class="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold mb-2">3</span>
+            <p class="text-xs font-bold text-slate-800">Delivered</p>
+            <p class="text-[10.5px] text-slate-400">Completed</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Order Detail & Timeline -->
+      <ng-container *ngIf="orderDetails && !loading">
+        <!-- Progress Timeline Card -->
+        <div class="saas-card p-6">
+          <div class="flex items-center justify-between mb-7 pb-4 border-b border-slate-100">
+            <div>
+              <h2 class="font-display text-lg font-bold text-slate-900">Order Progress</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Live delivery status timeline</p>
+            </div>
+            <span [ngClass]="orderDetails.order.status === 'cancelled' ? 'saas-badge-danger' : 'saas-badge-info'">
+              {{ orderDetails.order.status | titlecase }}
+            </span>
+          </div>
+
+          <div class="hidden md:flex items-center justify-between relative px-4 pb-2">
+            <div class="absolute left-10 right-10 top-5 h-1 bg-slate-200 rounded-full"></div>
+            <div class="absolute left-10 top-5 h-1 bg-brand-600 rounded-full transition-all duration-500" [style.width]="getConnectorWidth()"></div>
+
+            <div *ngFor="let step of steps" class="relative z-10 flex flex-col items-center text-center w-24">
+              <div class="w-10 h-10 rounded-full flex items-center justify-center border-2 transition-all shadow-sm"
+                [ngClass]="{
+                  'bg-brand-600 border-brand-600 text-white': isStepCompleted(step.statusKey),
+                  'bg-white border-brand-600 text-brand-600 ring-4 ring-brand-50': isStepActive(step.statusKey),
+                  'bg-white border-slate-300 text-slate-400': !isStepCompleted(step.statusKey) && !isStepActive(step.statusKey)
+                }">
+                <svg *ngIf="isStepCompleted(step.statusKey)" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+                </svg>
+                <div *ngIf="isStepActive(step.statusKey)" class="w-3 h-3 bg-brand-600 rounded-full animate-ping"></div>
+                <div *ngIf="!isStepCompleted(step.statusKey) && !isStepActive(step.statusKey)" class="w-2.5 h-2.5 bg-slate-300 rounded-full"></div>
+              </div>
+              <p class="text-xs font-bold mt-3" [ngClass]="isStepCompleted(step.statusKey) || isStepActive(step.statusKey) ? 'text-slate-900' : 'text-slate-400'">
+                {{ step.label }}
+              </p>
+            </div>
+          </div>
+
+          <div class="md:hidden flex flex-col space-y-5 relative pl-6">
+            <div class="absolute left-2.5 top-2 bottom-2 w-0.5 bg-slate-200"></div>
+            <div *ngFor="let step of steps" class="flex items-start gap-3 relative">
+              <div class="absolute -left-6 w-5 h-5 rounded-full flex items-center justify-center border"
+                [ngClass]="{
+                  'bg-brand-600 border-brand-600 text-white': isStepCompleted(step.statusKey),
+                  'bg-white border-brand-600 text-brand-600 ring-2 ring-brand-50': isStepActive(step.statusKey),
+                  'bg-white border-slate-300 text-slate-400': !isStepCompleted(step.statusKey) && !isStepActive(step.statusKey)
+                }">
+                <svg *ngIf="isStepCompleted(step.statusKey)" class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+                </svg>
+              </div>
+              <div class="-mt-0.5">
+                <h4 class="text-sm font-bold text-slate-800">{{ step.label }}</h4>
+                <p class="text-xs text-slate-500">{{ step.description }}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Summary + Seller + Delivery Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="saas-card p-5 space-y-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Summary</h3>
+            <div class="flex justify-between text-xs text-slate-600">
+              <span>Subtotal</span>
+              <span class="font-semibold text-slate-900 tabular-nums">Rs {{ (orderDetails.order.grandTotal - orderDetails.order.vatAmount - orderDetails.order.shippingCharge) | number:'1.2-2' }}</span>
+            </div>
+            <div class="flex justify-between text-xs text-slate-600">
+              <span>VAT (13%)</span>
+              <span class="font-semibold text-slate-900 tabular-nums">Rs {{ orderDetails.order.vatAmount | number:'1.2-2' }}</span>
+            </div>
+            <div class="flex justify-between text-xs text-slate-600">
+              <span>Shipping</span>
+              <span class="font-semibold text-slate-900 tabular-nums">Rs {{ orderDetails.order.shippingCharge | number:'1.2-2' }}</span>
+            </div>
+            <div class="pt-2 border-t border-dashed border-slate-200 flex justify-between text-sm font-extrabold text-slate-900">
+              <span>Total</span>
+              <span class="text-brand-700 tabular-nums">Rs {{ orderDetails.order.grandTotal | number:'1.2-2' }}</span>
+            </div>
+          </div>
+
+          <div class="saas-card p-5 space-y-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Seller</h3>
+            <p class="text-sm font-bold text-slate-900">{{ orderDetails.order.sellerCompanyName || 'Not Available' }}</p>
+            <p class="text-xs text-slate-500">{{ orderDetails.order.sellerContact || 'Not Available' }}</p>
+          </div>
+
+          <div class="saas-card p-5 space-y-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Delivery</h3>
+            <p class="text-sm font-semibold text-slate-900">{{ orderDetails.order.shippingAddress || 'No Address Provided' }}</p>
+            <p class="text-xs text-slate-500">{{ orderDetails.order.requiredByDate ? (orderDetails.order.requiredByDate | date:'MMM d, y') : 'As soon as possible' }}</p>
+          </div>
+        </div>
+
+        <!-- Order Items -->
+        <div class="saas-table-card">
+          <div class="px-5 py-3.5 border-b border-slate-100">
+            <h3 class="font-display text-sm font-bold text-slate-900">Order Items</h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="saas-table">
+              <thead>
+                <tr>
+                  <th class="w-14">#</th>
+                  <th>Product</th>
+                  <th class="text-right">Rate</th>
+                  <th class="text-center">Qty</th>
+                  <th class="text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let item of orderDetails.items; let i = index">
+                  <td class="text-slate-400 tabular-nums">{{ i + 1 }}</td>
+                  <td class="font-semibold text-slate-900">{{ item.productName || 'Unknown Product' }}</td>
+                  <td class="text-right tabular-nums">Rs {{ item.unitRate | number:'1.2-2' }}</td>
+                  <td class="text-center tabular-nums">{{ item.quantity }} {{ item.unit || 'pcs' }}</td>
+                  <td class="text-right font-bold text-slate-900 tabular-nums">Rs {{ item.totalAmount | number:'1.2-2' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </ng-container>
+    </div>
+  </div>
+</div>

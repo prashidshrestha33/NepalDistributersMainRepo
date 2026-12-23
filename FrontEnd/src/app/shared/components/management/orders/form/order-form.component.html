@@ -1,0 +1,195 @@
+<div class="page-container">
+  
+  <!-- Breadcrumbs & Heading -->
+  <div class="header-section">
+    <div class="breadcrumbs">Home &gt; Orders &gt; Create</div>
+    <div class="heading-row">
+      <h2 class="page-title">Quotation</h2>
+      <span class="order-badge">{{ form.getRawValue().orderNumber }}</span>
+    </div>
+  </div>
+
+  <div *ngIf="error" class="alert-error">
+    {{ error }}
+  </div>
+
+  <!-- Form Side-by-Side Grid -->
+  <div class="form-grid">
+    
+    <!-- LEFT SIDE: DELIVERY INFO -->
+    <div class="card delivery-card">
+      <div class="delivery-header">
+        <h3 class="card-title">Delivery Info</h3>
+        <div class="toggle-buttons">
+          <button type="button" 
+                  class="toggle-btn" 
+                  [class.active]="deliveryType === 'default'" 
+                  (click)="setDeliveryType('default')">Default</button>
+          <button type="button" 
+                  class="toggle-btn" 
+                  [class.active]="deliveryType === 'elsewhere'" 
+                  (click)="setDeliveryType('elsewhere')">Elsewhere</button>
+        </div>
+      </div>
+      
+      <form [formGroup]="form">
+        <!-- Shipping Address -->
+        <div class="form-group">
+          <label class="section-label">Shipping Address <span class="text-red-500">*</span></label>
+          <input type="text" formControlName="shippingAddress" class="form-control elsewhere-input" 
+                 placeholder="Type shipping address...">
+        </div>
+
+        <!-- Search Location Box (2nd textbox) -->
+        <div class="form-group" *ngIf="deliveryType === 'elsewhere'">
+          <label class="section-label">Search Location to Pin</label>
+          <div class="search-location-group" style="display: flex; gap: 8px;">
+            <input type="text" [(ngModel)]="mapSearchQuery" [ngModelOptions]="{standalone: true}" class="form-control map-search" 
+                   placeholder="Search location..." style="flex: 1;" (keyup.enter)="searchLocation()">
+            <button type="button" class="btn-search-map" (click)="searchLocation()" [disabled]="isSearchingMap" style="white-space: nowrap; padding: 0 16px; background-color: #3b82f6; color: white; border-radius: 6px;">
+               {{ isSearchingMap ? '...' : 'Locate' }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Pinned Location Container -->
+        <div class="form-group location-group">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <label class="section-label" style="margin: 0;">Pinned Location</label>
+            <button type="button" (click)="toggleMapExpand()" style="background: none; border: none; font-size: 12px; font-weight: 600; color: #2563eb; cursor: pointer; padding: 0;">
+              ⛶ Expand Map
+            </button>
+          </div>
+          
+          <div class="map-wrapper">
+            <div id="map"></div>
+          </div>
+          
+          <!-- Coordinate Output -->
+          <div class="coordinate-pill-container">
+            <span class="location-marker-icon">📍</span>
+            <input type="text" formControlName="google_map_location" class="location-coord-text" readonly>
+          </div>
+
+          <p class="help-text">
+            {{ deliveryType === 'default' ? 'Delivering to primary warehouse coordinates associated with your account.' : 'Drag the pin or click on the map to set a precise delivery coordinate.' }}
+          </p>
+        </div>
+
+        <!-- Notes -->
+        <div class="form-group notes-group">
+          <label class="section-label">General Notes</label>
+          <textarea formControlName="remarks" class="form-control remarks-input" rows="4" 
+                    placeholder="Special instructions..."></textarea>
+        </div>
+      </form>
+    </div>
+
+    <!-- RIGHT SIDE: REQUESTED ITEMS -->
+    <div class="card items-card">
+      <div class="items-header">
+        <div class="items-header-left">
+          <h3 class="card-title">Requested Items</h3>
+          <p class="items-count-text">{{ tempOrderItems.length }} items added to this request</p>
+        </div>
+        <button type="button" class="btn-add-products" (click)="openProductSelection()">
+          + Add Products
+        </button>
+      </div>
+      
+      <!-- EMPTY STATE -->
+      <div class="empty-state-container" *ngIf="tempOrderItems.length === 0">
+        <div class="empty-cart-circle">
+          <span class="empty-cart-icon">🛒</span>
+        </div>
+        <h4>Your request is empty</h4>
+        <p class="empty-subtext">Click "Add Products" to search or describe a custom item you're looking for.</p>
+      </div>
+
+      <!-- SELECTED ITEMS LIST -->
+      <div class="table-container" *ngIf="tempOrderItems.length > 0">
+        <table class="items-table">
+          <thead>
+            <tr>
+              <th>Product Details</th>
+              <th width="120px">Quantity</th>
+              <th width="50px"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of tempOrderItems; let i = index">
+              <td>
+                <div class="prod-info-cell">
+                  <span class="prod-id-label">PID-0{{ item.productId }}</span>
+                  <span class="prod-name-label">{{ item.productName }}</span>
+                </div>
+              </td>
+              <td>
+                <div class="quantity-input-box">
+                  <input type="number" class="qty-input" min="1" 
+                         [value]="item.quantity" 
+                         (input)="item.quantity = $any($event.target).value">
+                  <span class="qty-unit-label">{{ item.unit || 'pcs' }}</span>
+                </div>
+              </td>
+              <td>
+                <button type="button" class="btn-remove-item" (click)="removeOrderItem(i)" title="Remove">✖</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- CARD FOOTER ACTIONS -->
+      <div class="card-footer-actions">
+        <button type="button" class="btn-cancel" (click)="goBack()">Cancel</button>
+        <button type="button" class="btn-submit" (click)="onSubmit()" [disabled]="loading || tempOrderItems.length === 0">
+          {{ loading ? 'Saving...' : 'Submit Quotation Request' }}
+        </button>
+      </div>
+
+    </div>
+
+  </div> <!-- End Form Grid -->
+
+</div>
+
+<!-- Select Products Modal Dialog -->
+<app-product-list-popup 
+    *ngIf="showProductPopup"
+    [companyId]="companyId" 
+    productListStyle="list"
+    displayMode="popup"
+    [preSelectedItems]="tempOrderItems"
+    (close)="closePopup()"
+    (productSelected)="onProductsConfirmed($event)">
+</app-product-list-popup>
+
+<!-- Full-Screen Map Overlay -->
+<div class="map-fullscreen-overlay" *ngIf="isMapExpanded">
+  <div class="map-fullscreen-modal">
+    <div class="map-fullscreen-header">
+      <span style="font-weight: 700; font-size: 16px; color: #1e293b;">📍 Select Location</span>
+      <div style="display: flex; gap: 10px; align-items: center;">
+        <div style="display: flex; gap: 8px;">
+          <input type="text" [(ngModel)]="mapSearchQuery" placeholder="Search location..."
+                 (keyup.enter)="searchLocation()"
+                 style="padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; width: 260px;">
+          <button type="button" (click)="searchLocation()" [disabled]="isSearchingMap"
+                  style="padding: 8px 16px; background: #2563eb; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer;">
+            {{ isSearchingMap ? '...' : 'Locate' }}
+          </button>
+        </div>
+        <button type="button" class="btn-close-fullscreen" (click)="toggleMapExpand()">
+          ✕ Close
+        </button>
+      </div>
+    </div>
+    <div id="map-fullscreen"></div>
+    <div class="map-fullscreen-footer">
+      <span>📌</span>
+      <span style="font-size: 13px; font-weight: 600; color: #475569;">{{ form.getRawValue().google_map_location || 'No location selected' }}</span>
+      <span style="font-size: 12px; color: #94a3b8; margin-left: 8px;">Click on map or drag the pin to select</span>
+    </div>
+  </div>
+</div>

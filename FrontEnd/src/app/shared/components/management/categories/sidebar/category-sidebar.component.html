@@ -1,0 +1,73 @@
+<div class="w-full lg:w-[248px] bg-white flex flex-col flex-shrink-0 border-r border-slate-200/80 h-full overflow-y-auto saas-scroll rounded-l-2xl">
+  <div class="px-4 pt-5 pb-3">
+    <p class="px-2 text-[10px] text-slate-400 font-bold uppercase tracking-[0.14em] mb-3">Categories</p>
+
+    <!-- All Categories Pill -->
+    <button
+      (click)="onSelectCategory(null)"
+      class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition-all duration-150 font-semibold text-[13px]"
+      [ngClass]="selectedCategoryId === null ? 'bg-brand-50 text-brand-700 ring-1 ring-brand-100' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'">
+      <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+      </svg>
+      <span>All Categories</span>
+    </button>
+  </div>
+
+  <!-- Recursive Category Tree -->
+  <div class="px-3 pb-5 flex-1">
+    <ng-container *ngTemplateOutlet="recursiveCategoryList; context: { $implicit: categories, depth: 0 }"></ng-container>
+
+    <ng-template #recursiveCategoryList let-cats let-depth="depth">
+      <div *ngFor="let cat of cats" class="mt-0.5">
+        <div class="flex items-center group w-full">
+          <button
+            (click)="cat.children && cat.children.length > 0 ? toggleCollapse(cat, $event) : onSelectCategory(cat.id)"
+            class="flex-1 flex items-center justify-between py-2 px-3 rounded-xl transition-all duration-150"
+            [ngClass]="[
+              selectedCategoryId === cat.id ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+              depth === 0 ? 'font-semibold text-[13px]' : 'font-medium text-[12.5px]'
+            ]"
+            [style.padding-left.px]="(depth * 18) + 12">
+            <span class="truncate">{{ cat.name }}</span>
+
+            <div *ngIf="cat.children && cat.children.length > 0" class="ml-2 w-4 h-4 flex items-center justify-center shrink-0">
+              <svg
+                class="w-3.5 h-3.5 transition-transform duration-200"
+                [ngClass]="isExpanded(cat.id) ? 'rotate-0 text-brand-600' : '-rotate-90 text-slate-400'"
+                fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+          </button>
+        </div>
+
+        <div *ngIf="cat.children && cat.children.length > 0 && isExpanded(cat.id)" class="overflow-hidden">
+          <ng-container *ngTemplateOutlet="recursiveCategoryList; context: { $implicit: cat.children, depth: depth + 1 }"></ng-container>
+        </div>
+      </div>
+    </ng-template>
+  </div>
+
+  <!-- Top Brands Section -->
+  <div class="px-4 py-4 border-t border-slate-100 bg-slate-50/60">
+    <p class="px-1 text-[10px] text-slate-400 font-bold uppercase tracking-[0.14em] mb-3">Top Brands</p>
+
+    <div *ngIf="topBrands && topBrands.length > 0" class="space-y-1">
+      <button
+        *ngFor="let brand of topBrands"
+        (click)="brandSelected.emit(brand.id)"
+        class="w-full flex items-center justify-between py-1.5 px-2.5 rounded-lg transition-all hover:bg-white hover:shadow-theme-xs group">
+        <div class="flex items-center gap-2 overflow-hidden">
+          <div class="w-1.5 h-1.5 rounded-full bg-brand-400/60 group-hover:bg-brand-600 transition-colors shrink-0"></div>
+          <span class="text-[12.5px] text-slate-600 font-semibold truncate group-hover:text-slate-900">{{ brand.name }}</span>
+        </div>
+        <span class="text-[10px] bg-brand-50 text-brand-700 px-2 py-0.5 rounded-full font-bold tabular-nums">{{ brand.productCount }}</span>
+      </button>
+    </div>
+
+    <div *ngIf="!topBrands || topBrands.length === 0" class="px-2 py-1">
+      <p class="text-xs text-slate-400 italic">No brands found</p>
+    </div>
+  </div>
+</div>

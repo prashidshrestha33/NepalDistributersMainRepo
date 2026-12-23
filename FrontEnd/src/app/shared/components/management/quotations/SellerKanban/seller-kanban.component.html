@@ -1,0 +1,129 @@
+<div class="page-container">
+  
+  <div class="header-flex">
+    <div>
+      <h2 style="margin:0 0 5px;">Seller Fulfillment Center</h2>
+      <p style="margin:0; color:#666;">Drag orders to manually update shipping stages.</p>
+    </div>
+    
+    <!-- Tab Buttons -->
+    <div class="view-toggles">
+      <button [class.active-btn]="viewMode === 'board'" (click)="switchView('board')">📍 Kanban Board</button>
+      <button [class.active-btn]="viewMode === 'list'" (click)="switchView('list')">📋 List View</button>
+    </div>
+  </div>
+
+  <div *ngIf="loading" style="text-align:center; padding:50px;">Rendering Board...</div>
+
+  <!-- ===================================== -->
+  <!-- TAB 1: THE JIRA BOARD                 -->
+  <!-- ===================================== -->
+  <div class="board-wrapper" *ngIf="!loading && viewMode === 'board'" cdkDropListGroup>
+
+    <!-- DYNAMIC COLUMNS -->
+    <div class="board-column shade-inprogress" *ngFor="let col of columns; let i = index">
+      <div class="col-header">
+        <span *ngIf="i===0">📦</span>
+        <span *ngIf="i===1">🚚</span>
+        <span *ngIf="i===2">💸</span>
+        <span *ngIf="i===3">✅</span>
+        <span *ngIf="i>3">📌</span>
+        {{ col.title }} ({{ col.orders.length }})
+      </div>
+      <div class="col-droplist" 
+           cdkDropList 
+           [cdkDropListData]="col.orders" 
+           (cdkDropListDropped)="drop($event, col.statusKey)">
+        
+        <!-- Individual Card -->
+        <div class="kanban-card" *ngFor="let order of col.orders" cdkDrag>
+           <!-- Handle for styling the top border neatly -->
+           <div class="card-bar bg-primary" [ngClass]="{
+             'bg-primary': i===0, 'bg-warning': i===1, 'bg-success': i===2, 'bg-dark': i>=3
+           }"></div>
+           <div class="card-content">
+             <span class="po-number">{{ order.poNumber }}</span>
+             <h4 class="card-title">Rs. {{ order.totalAmount | number }}</h4>
+             <p class="card-meta">📍 {{ order.shippingAddress }}</p>
+             <p class="card-sub">{{ order.items.length }} Items Inside</p>
+           </div>
+        </div>
+      </div>
+    </div>
+
+  </div> <!-- End Board Wrapper -->
+
+  <!-- ===================================== -->
+  <!-- TAB 2: THE LIST BOARD FORMAT          -->
+  <!-- ===================================== -->
+  <ng-container *ngIf="!loading && viewMode === 'list'">
+    <div class="list-view-container" style="max-width: 1000px; margin: 0 auto; width: 100%;">
+    
+    <div *ngIf="allOrdersFlat.length === 0" style="text-align:center; padding: 40px; color: #888;">
+      No orders available.
+    </div>
+
+    <!-- Order Cards -->
+    <div *ngFor="let order of allOrdersFlat" class="bb-order-card">
+
+      <!-- Order Header (clickable to expand) -->
+      <div class="bb-order-header" (click)="toggleOrder(order.orderId)">
+        <div class="bb-order-meta">
+          <span class="bb-order-num">{{ order.poNumber || 'ORD-' + order.orderId }}</span>
+          <span class="bb-order-date">{{ order.createdAt | date:'MMM dd, yyyy, h:mm a' }}</span>
+          <span class="bb-bid-count">{{ order.items?.length || 0 }} items</span>
+          <span style="font-size: 13px; font-weight: 600; color: #333; margin-left: 10px;">
+            Rs. {{ order.totalAmount | number:'1.2-2' }}
+          </span>
+          <span style="font-size: 12px; color: #666; margin-left: 10px;">
+            📍 {{ order.shippingAddress || 'Default Location' }}
+          </span>
+        </div>
+        
+        <div class="bb-order-right" (click)="$event.stopPropagation()">
+          <span class="status-badge" [ngClass]="getBadgeClass(order.status)">{{ getStatusTitle(order.status) }}</span>
+          
+          <select style="padding:4px 8px; border-radius:6px; border:1px solid #ccc; font-size:12px; outline:none;" 
+                  [ngModel]="order.status?.toString()" 
+                  (ngModelChange)="onStatusChangeViaSelect(order, $event)">
+            <option *ngFor="let col of columns" [value]="col.statusKey">{{ col.title }}</option>
+          </select>
+          
+          <span class="bb-chevron" [class.open]="expandedOrderId === order.orderId" (click)="toggleOrder(order.orderId)" style="cursor: pointer; padding-left: 5px;">▼</span>
+        </div>
+      </div>
+
+      <!-- Expanded Items Panel -->
+      <div class="bb-quotes-panel" *ngIf="expandedOrderId === order.orderId">
+        <table class="bb-items-table">
+          <thead>
+            <tr>
+              <th style="width: 50px;">Pic</th>
+              <th>Product Name</th>
+              <th class="right">Qty</th>
+              <th class="right">Unit Rate</th>
+              <th class="right">Line Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of order.items">
+              <td>
+                <img [src]="getImageUrl(item.productImageUrl)" alt="img" style="width: 32px; height: 32px; object-fit: cover; border-radius: 4px; border: 1px solid #eee;">
+              </td>
+              <td>
+                <strong>{{ item.productName }}</strong>
+              </td>
+              <td class="right">{{ item.quantity }}</td>
+              <td class="right">Rs. {{ item.unitRate | number:'1.2-2' }}</td>
+              <td class="right"><strong>Rs. {{ item.itemTotal | number:'1.2-2' }}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+
+  </div>
+  </ng-container>
+
+</div>

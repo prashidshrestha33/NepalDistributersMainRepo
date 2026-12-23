@@ -1,0 +1,20 @@
+@use '@angular/material' as mat;
+
+html {
+  @include mat.theme((
+    color: (
+      primary: mat.$cyan-palette,
+      tertiary: mat.$green-palette,
+    ),
+    typography: 'Inter',
+    density: 0,
+  ));
+}
+
+body {
+  color-scheme: light;
+  background-color: #EDF1F5;
+  color: #0F172A;
+  font-family: 'Inter', 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  margin: 0;
+}

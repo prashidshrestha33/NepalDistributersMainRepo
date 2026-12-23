@@ -1,0 +1,23 @@
+<div class="relative flex flex-col items-center justify-center min-h-screen bg-canvas p-6 overflow-hidden">
+  <app-grid-shape></app-grid-shape>
+
+  <div class="relative z-10 mx-auto w-full max-w-md text-center rounded-3xl bg-white border border-slate-200/90 p-10 shadow-theme-md">
+    <span class="inline-flex items-center rounded-full bg-brand-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-brand-700 mb-4">
+      Error 404
+    </span>
+    <h1 class="font-display text-3xl font-extrabold tracking-tight text-slate-900">
+      Page not found
+    </h1>
+    <img src="/images/error/404.svg" alt="404" class="mx-auto my-6 max-w-[240px]" />
+    <p class="mb-7 text-sm text-slate-500 leading-relaxed">
+      We can’t seem to find the page you are looking for. It may have been moved or removed.
+    </p>
+    <a routerLink="/" class="saas-btn-primary px-6 h-11">
+      Back to Dashboard
+    </a>
+  </div>
+
+  <p class="relative z-10 mt-8 text-xs text-slate-400">
+    &copy; {{ currentYear }} Nepal Distributors. All rights reserved.
+  </p>
+</div>

@@ -1,0 +1,252 @@
+/* Seller Fulfillment Center — Carbon & Teal SaaS Kanban */
+.page-container {
+  width: 100%;
+  padding: 0 0 24px;
+  font-family: 'Plus Jakarta Sans', 'Outfit', system-ui, sans-serif;
+  color: #0f172a;
+}
+
+.header-flex {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.header-flex h2 {
+  font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+  margin: 0 0 4px !important;
+}
+
+.header-flex p {
+  color: #64748b !important;
+  font-size: 13.5px;
+  margin: 0 !important;
+}
+
+/* Segmented View Tab Toggles */
+.view-toggles {
+  display: inline-flex;
+  background: #f1f5f9;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  gap: 4px;
+}
+
+.view-toggles button {
+  background: transparent;
+  border: none;
+  padding: 7px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: #64748b;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.view-toggles button:hover {
+  color: #0f172a;
+}
+
+.active-btn {
+  background: #ffffff !important;
+  color: #4f46e5 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  font-weight: 700 !important;
+}
+
+/* Kanban Board Grid */
+.board-wrapper {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  align-items: start;
+  padding-bottom: 20px;
+}
+
+.board-column {
+  min-width: 0;
+  border-radius: 16px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.col-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+  font-weight: 700;
+  padding: 13px 16px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: #ffffff;
+  color: #334155;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.col-droplist {
+  min-height: 420px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Draggable Cards */
+.kanban-card {
+  background: #ffffff;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  cursor: grab;
+  overflow: hidden;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.kanban-card:hover {
+  border-color: #5eead4;
+  box-shadow: 0 8px 20px -6px rgba(11, 18, 32, 0.12);
+  transform: translateY(-1px);
+}
+
+.kanban-card:active {
+  cursor: grabbing;
+  box-shadow: 0 14px 28px -8px rgba(15, 23, 42, 0.18);
+}
+
+.card-bar {
+  height: 3px;
+  width: 100%;
+}
+
+.card-content {
+  padding: 14px;
+}
+
+.po-number {
+  background: #eef2ff;
+  color: #4338ca;
+  padding: 3px 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-block;
+  margin-bottom: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-title {
+  margin: 0 0 6px;
+  font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-meta {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.card-sub {
+  margin: 0;
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+/* Column Accent Bars */
+.bg-primary { background: linear-gradient(90deg, #4f46e5, #6366f1); }
+.bg-warning { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.bg-success { background: linear-gradient(90deg, #10b981, #34d399); }
+.bg-dark    { background: linear-gradient(90deg, #334155, #64748b); }
+
+/* CDK Drag Animations */
+.cdk-drag-preview {
+  box-sizing: border-box;
+  border-radius: 14px;
+  border: 1px solid #5eead4;
+  box-shadow: 0 18px 36px -10px rgba(11, 18, 32, 0.22);
+  background: #ffffff;
+}
+.cdk-drag-placeholder { opacity: 0.25; }
+.cdk-drag-animating { transition: transform 220ms cubic-bezier(0.2, 0, 0, 1); }
+.col-droplist.cdk-drop-list-dragging .kanban-card:not(.cdk-drag-placeholder) {
+  transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* List View */
+.list-view-container {
+  max-width: 100% !important;
+  margin: 0 !important;
+}
+
+.bb-order-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: box-shadow 0.2s, border-color 0.2s;
+}
+
+.bb-order-card:hover {
+  border-color: #5eead4;
+  box-shadow: 0 6px 18px -6px rgba(11, 18, 32, 0.1);
+}
+
+.bb-order-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  cursor: pointer;
+  user-select: none;
+  background: #ffffff;
+  transition: background 0.15s;
+}
+
+.bb-order-header:hover { background: #f8fafc; }
+.bb-order-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bb-order-num { font-size: 14px; font-weight: 700; color: #4338ca; background: #eef2ff; padding: 3px 10px; border-radius: 8px; }
+.bb-order-date { font-size: 12.5px; color: #64748b; }
+.bb-bid-count { background: #f1f5f9; color: #475569; font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 9999px; }
+.bb-chevron { font-size: 11px; color: #94a3b8; transition: transform 0.2s; }
+.bb-chevron.open { transform: rotate(180deg); }
+.bb-quotes-panel { padding: 16px 20px; border-top: 1px solid #f1f5f9; background: #fafbfd; }
+.bb-order-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.status-badge { display: inline-flex; padding: 4px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; background: #eef2ff; color: #4338ca; }
+
+.bb-items-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bb-items-table thead tr { background: #f1f5f9; border-bottom: 1px solid #e2e8f0; }
+.bb-items-table th { padding: 10px 14px; text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; color: #64748b; letter-spacing: 0.05em; }
+.bb-items-table td { padding: 11px 14px; border-bottom: 1px solid #f1f5f9; color: #334155; }
+.bb-items-table tbody tr:last-child td { border-bottom: none; }
+.bb-items-table .right { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Carbon & Teal v3 Overrides */
+.active-btn { color: #0d9488 !important; }
+.po-number, .bb-order-num { background: #f0fdfa !important; color: #0f766e !important; }
+.status-badge { background: #f0fdfa !important; color: #0f766e !important; }
+.bg-primary { background: linear-gradient(90deg, #0d9488, #14b8a6) !important; }
+.board-column { background: #e8edf3 !important; border-color: #d6dee8 !important; }
+.col-header { background: #0f172a !important; color: #e2e8f0 !important; border-bottom-color: #1e293b !important; }

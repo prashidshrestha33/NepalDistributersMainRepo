@@ -1,0 +1,54 @@
+<header class="flex h-16 w-full items-center justify-between gap-4 border-b border-slate-200/80 bg-white/90 px-4 sm:px-6 backdrop-blur-md">
+  <!-- Left: Toggle + Global Search -->
+  <div class="flex items-center gap-3 flex-1 min-w-0">
+    <!-- Sidebar / Mobile Toggle Button -->
+    <button
+      type="button"
+      (click)="handleToggle()"
+      aria-label="Toggle Sidebar"
+      class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-all hover:bg-slate-50 hover:text-slate-900 shadow-theme-xs">
+      @if (isMobileOpen$ | async) {
+        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      } @else {
+        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h16" />
+        </svg>
+      }
+    </button>
+
+    <!-- Search Input (Ctrl+K) -->
+    <div class="relative hidden sm:flex items-center w-full max-w-md">
+      <svg class="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+      </svg>
+      <input
+        #searchInput
+        type="text"
+        placeholder="Quick search orders, products, companies..."
+        class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/80 pl-9 pr-14 text-[13px] font-medium text-slate-800 placeholder:text-slate-400 transition-all focus:bg-white focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+      />
+      <kbd class="pointer-events-none absolute right-2.5 hidden md:inline-flex items-center rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-400 shadow-sm">
+        ⌘K
+      </kbd>
+    </div>
+  </div>
+
+  <!-- Right: Role Chip + Notifications + User Menu -->
+  <div class="flex items-center gap-2.5 shrink-0">
+    <!-- Compact Environment / Role Badge -->
+    <div class="hidden md:inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-slate-200 shadow-theme-xs"
+      title="Active Workspace Context (Test Mode)">
+      <span class="h-1.5 w-1.5 rounded-full bg-brand-400"></span>
+      <span class="text-white">{{ debugCompanyType }}</span>
+      <span class="text-slate-500">/</span>
+      <span class="capitalize text-brand-300">{{ debugRole }}</span>
+    </div>
+
+    <div class="hidden sm:block h-6 w-px bg-slate-200/80"></div>
+
+    <app-notification-dropdown />
+    <app-user-dropdown />
+  </div>
+</header>

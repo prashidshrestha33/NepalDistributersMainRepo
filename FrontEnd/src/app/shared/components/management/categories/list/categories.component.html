@@ -1,0 +1,143 @@
+<!-- Snackbar Notification -->
+<div *ngIf="snackbar.show"
+  class="fixed top-5 right-5 z-[9999] min-w-[300px] max-w-md bg-white rounded-2xl shadow-theme-lg border border-slate-200 border-l-4 p-4 flex gap-3 animate-slide-in"
+  [ngClass]="{
+    'border-l-emerald-500': snackbar.type === 'success',
+    'border-l-rose-500': snackbar.type === 'error',
+    'border-l-amber-500': snackbar.type === 'warning'
+  }">
+  <div class="flex-1 min-w-0">
+    <div class="flex justify-between items-start gap-2">
+      <h3 class="text-sm font-bold text-slate-900">{{ snackbar.type === 'success' ? 'Success' : snackbar.type === 'warning' ? 'Note' : 'Error' }}</h3>
+      <button (click)="snackbar.show = false" class="text-slate-400 hover:text-slate-700">×</button>
+    </div>
+    <p class="text-xs text-slate-500 mt-0.5">{{ snackbar.message }}</p>
+  </div>
+</div>
+
+<div class="saas-page">
+  <!-- Header -->
+  <div class="saas-page-header">
+    <div>
+      <h1 class="saas-title">Category Tree</h1>
+      <p class="saas-subtitle">Explore, expand, reorganize, and manage nested product hierarchies.</p>
+    </div>
+    <button *ngIf="isAdmin" (click)="openAddCategoryModal()" class="saas-btn-primary">
+      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+      </svg>
+      <span>Add Category</span>
+    </button>
+  </div>
+
+  <!-- Filter Bar -->
+  <div class="saas-toolbar">
+    <div class="relative flex-1 min-w-[200px]">
+      <svg class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+      </svg>
+      <input type="text" [(ngModel)]="searchTerm" (input)="onSearch()" placeholder="Search categories by name..." class="saas-input pl-10" />
+    </div>
+
+    <div class="relative hidden sm:block min-w-[140px]">
+      <select [(ngModel)]="statusFilter" (change)="applyFilters()" class="saas-select w-full appearance-none">
+        <option value="all">All Status</option>
+        <option value="active">Active</option>
+        <option value="inactive">Inactive</option>
+      </select>
+      <svg class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+      </svg>
+    </div>
+
+    <button (click)="onSort('name')" class="saas-btn-secondary h-10 text-xs">Sort A–Z</button>
+    <button (click)="resetFilters()" class="saas-btn-soft h-10 px-3.5 text-xs">Reset</button>
+  </div>
+
+  <div *ngIf="error" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{{ error }}</div>
+
+  <!-- Visual Hierarchy Card List -->
+  <div class="relative space-y-2 min-h-[200px]">
+    <div *ngIf="loading" class="absolute inset-0 bg-white/75 backdrop-blur-xs z-20 flex flex-col items-center justify-center rounded-2xl">
+      <div class="w-8 h-8 border-3 border-brand-600 border-t-transparent rounded-full animate-spin"></div>
+      <span class="mt-3 text-xs font-semibold text-slate-600">Loading hierarchy...</span>
+    </div>
+
+    <div *ngIf="!loading && filteredItems.length === 0" class="saas-card py-16 text-center">
+      <p class="text-sm font-bold text-slate-700">No categories found</p>
+      <p class="text-xs text-slate-400 mt-1">Try resetting filters or create a new category.</p>
+    </div>
+
+    <div *ngFor="let cat of paginatedItems"
+      class="saas-card saas-card-hover px-4 py-3 flex items-center justify-between gap-4 border-l-4"
+      [ngClass]="cat.hasChildren ? 'border-l-slate-900 bg-white' : 'border-l-brand-400 bg-white'">
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <button *ngIf="cat.hasChildren" (click)="toggleExpand(cat.id, $event)"
+          class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white hover:bg-brand-600 transition-colors">
+          <svg *ngIf="!cat.isExpanded" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+          <svg *ngIf="cat.isExpanded" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" /></svg>
+        </button>
+
+        <ng-container *ngIf="cat.image; else catIcon">
+          <img [src]="getImageUrl(cat.image)" [alt]="cat.name" class="h-10 w-10 shrink-0 rounded-xl object-cover border border-slate-200">
+        </ng-container>
+        <ng-template #catIcon>
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+            [ngClass]="cat.hasChildren ? 'bg-slate-100 text-slate-800' : 'bg-brand-50 text-brand-700'">
+            <svg *ngIf="cat.hasChildren" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" /></svg>
+            <svg *ngIf="!cat.hasChildren" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" /></svg>
+          </span>
+        </ng-template>
+
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="font-display text-sm font-bold text-slate-900 truncate">{{ cat.name }}</h3>
+            <span *ngIf="cat.hasChildren" class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">Parent</span>
+          </div>
+          <code class="text-[11px] text-slate-500 font-medium">{{ cat.slug }}</code>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 shrink-0">
+        <span [ngClass]="cat.activeFlag ? 'saas-badge-success' : 'saas-badge-danger'">
+          {{ cat.activeFlag ? 'Active' : 'Inactive' }}
+        </span>
+        <div *ngIf="isAdmin" class="flex items-center gap-1">
+          <button (click)="openMoveModal(cat)" title="Move" class="saas-icon-btn bg-slate-100 text-slate-600 hover:bg-slate-200">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg>
+          </button>
+          <button (click)="goToEdit(cat.id)" title="Edit" class="saas-icon-btn bg-brand-50 text-brand-700 hover:bg-brand-100">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pagination -->
+  <div class="saas-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <div class="text-xs font-semibold text-slate-500">Page <span class="text-slate-900">{{ currentPage }}</span> of <span class="text-slate-900">{{ totalPages || 1 }}</span></div>
+    <div class="flex items-center gap-1.5">
+      <button (click)="goToPage(currentPage - 1)" [disabled]="currentPage === 1" class="saas-btn-secondary h-8 px-3 text-xs">Previous</button>
+      <ng-container *ngFor="let page of [].constructor(totalPages); let i = index">
+        <button *ngIf="i + 1 === 1 || i + 1 === totalPages || (i + 1 >= currentPage - 1 && i + 1 <= currentPage + 1)"
+          (click)="goToPage(i + 1)"
+          [ngClass]="currentPage === i + 1 ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'"
+          class="h-8 w-8 flex items-center justify-center rounded-lg font-semibold text-xs">{{ i + 1 }}</button>
+      </ng-container>
+      <button (click)="goToPage(currentPage + 1)" [disabled]="currentPage === totalPages" class="saas-btn-secondary h-8 px-3 text-xs">Next</button>
+    </div>
+  </div>
+
+  <!-- Move Modal -->
+  <app-category-move-modal [isOpen]="showMoveModal" [category]="selectedCategoryForMove" [loading]="moveFormLoading"
+    [error]="moveError" (submit)="onMoveSubmit($event)" (close)="closeMoveModal()"></app-category-move-modal>
+
+  <!-- Category Form Modal -->
+  <div *ngIf="showCategoryFormModal" class="fixed inset-0 z-[110] flex items-center justify-center p-2 md:p-6 bg-slate-950/50 backdrop-blur-sm">
+    <div class="w-full max-w-4xl max-h-[95vh] relative" (click)="$event.stopPropagation()">
+      <app-category-form [isModal]="true" [categoryId]="editCategoryId ?? undefined"
+        (closeModal)="closeCategoryFormModal()" (categorySaved)="onCategorySaved()"></app-category-form>
+    </div>
+  </div>
+</div>

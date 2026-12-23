@@ -1,0 +1,66 @@
+<div class="saas-page">
+  <!-- Header -->
+  <div class="saas-page-header">
+    <div>
+      <h1 class="saas-title">Feedback Inbox</h1>
+      <p class="saas-subtitle">Review user submissions, bug reports, and feature requests.</p>
+    </div>
+    <div class="saas-badge-info py-2 px-3.5 text-xs">
+      <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
+      </svg>
+      <span class="tabular-nums">{{ feedbacks.length }} Total Entries</span>
+    </div>
+  </div>
+
+  <!-- Table Card -->
+  <div class="saas-table-card">
+    <div *ngIf="loading" class="p-14 text-center text-slate-500 flex flex-col items-center justify-center gap-3">
+      <div class="h-8 w-8 border-3 border-brand-600 border-t-transparent rounded-full animate-spin"></div>
+      <span class="text-xs font-semibold">Loading feedback...</span>
+    </div>
+
+    <div class="overflow-x-auto" *ngIf="!loading">
+      <table class="saas-table">
+        <thead>
+          <tr>
+            <th>Date &amp; Time</th>
+            <th>User Details</th>
+            <th>Topic</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let fb of feedbacks">
+            <td>
+              <p class="font-semibold text-slate-900">{{ fb.createdAt | date:'MMM d, y' }}</p>
+              <p class="text-xs text-slate-400">{{ fb.createdAt | date:'shortTime' }}</p>
+            </td>
+            <td>
+              <p class="font-semibold text-slate-900">{{ fb.fullName || 'Unknown' }}</p>
+              <p class="text-xs text-slate-500">{{ fb.email || 'N/A' }}</p>
+            </td>
+            <td>
+              <span
+                [ngClass]="(fb.subject || '').toLowerCase().includes('bug') ? 'saas-badge-danger' : 'saas-badge-info'">
+                {{ (fb.subject || '').toLowerCase().includes('bug') ? 'Bug' : ((fb.subject || '').toLowerCase().includes('feature') ? 'Feature' : 'Other') }}
+              </span>
+            </td>
+            <td class="text-right">
+              <a [routerLink]="['/management/feedback/details', fb.id]" class="saas-btn-soft h-8 px-3 text-xs">
+                View Details
+              </a>
+            </td>
+          </tr>
+
+          <tr *ngIf="feedbacks.length === 0">
+            <td colspan="4" class="py-16 text-center">
+              <p class="text-sm font-semibold text-slate-700">No feedback found</p>
+              <p class="text-xs text-slate-400 mt-1">When users submit feedback, entries will appear here.</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

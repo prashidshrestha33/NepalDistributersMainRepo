@@ -1,0 +1,165 @@
+<div class="bb-page">
+
+  <!-- Header -->
+  <div class="bb-header">
+    <div>
+      <h1 class="bb-title">Buyer Bids Dashboard</h1>
+      <p class="bb-subtitle">Compare quotes from sellers and approve your best offer.</p>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="bb-tabs">
+    <button class="bb-tab" [class.active]="activeTab === 'inbox'" (click)="switchTab('inbox')">
+      📥 Active Bids
+      <span class="bb-badge" *ngIf="inboxOrders.length > 0">{{ inboxOrders.length }}</span>
+    </button>
+    <button class="bb-tab" [class.active]="activeTab === 'history'" (click)="switchTab('history')">
+      🕒 History
+    </button>
+  </div>
+
+  <!-- Loading -->
+  <div *ngIf="loading" class="bb-loading">
+    <div class="bb-spinner"></div>
+    <p>Loading bids...</p>
+  </div>
+
+  <!-- Error -->
+  <div *ngIf="error && !loading" class="bb-error">{{ error }}</div>
+
+  <!-- Action Feedback Notifications -->
+  <div *ngIf="successMessage" class="bb-success">
+    <span>✔</span>
+    <div>{{ successMessage }}</div>
+  </div>
+
+  <div *ngIf="errorMessage" class="bb-error">
+    <span>✖</span>
+    <div>{{ errorMessage }}</div>
+  </div>
+
+  <!-- ===================== TAB 1: INBOX ===================== -->
+  <ng-container *ngIf="!loading && activeTab === 'inbox'">
+
+    <div *ngIf="inboxOrders.length === 0" class="bb-empty">
+      <span>📭</span>
+      <p>No active bids in the last 24 hours.</p>
+    </div>
+
+    <!-- Order Cards -->
+    <div *ngFor="let order of inboxOrders" class="bb-order-card">
+
+      <!-- Order Header (clickable to expand) -->
+      <div class="bb-order-header" (click)="toggleOrder(order.orderId)">
+        <div class="bb-order-meta">
+          <span class="bb-order-num">{{ order.orderNumber || 'ORD-' + order.orderId }}</span>
+          <span class="bb-order-date">{{ order.orderCreatedAt | date:'MMM dd, yyyy' }}</span>
+          <span class="bb-bid-count">{{ order.quotes.length }} bid{{ order.quotes.length !== 1 ? 's' : '' }} received</span>
+        </div>
+        <span class="bb-chevron" [class.open]="expandedOrderId === order.orderId">▼</span>
+      </div>
+
+      <!-- Expanded Quotes Panel -->
+      <div class="bb-quotes-panel" *ngIf="expandedOrderId === order.orderId">
+
+        <!-- Each Quote = one seller's submission -->
+        <div *ngFor="let quote of order.quotes; let qi = index" class="bb-quote-block">
+
+          <div class="bb-quote-header">
+            <div class="bb-anon-label">
+              🏭 Seller Bid #{{ qi + 1 }}
+              <span class="bb-quote-num">{{ quote.quoteNumber }}</span>
+            </div>
+            <div class="bb-quote-actions">
+              <div class="bb-quote-total">
+                Total: <strong>Rs {{ getQuoteTotal(quote) | number:'1.2-2' }}</strong>
+                <span class="bb-delivery"> (+ Rs {{ quote.deliveryCharge | number:'1.2-2' }} delivery)</span>
+              </div>
+              <button class="bb-btn-reject" (click)="rejectQuote(quote.quoteId)">✖ Reject</button>
+              <button class="bb-btn-approve" (click)="approveQuote(quote.quoteId, order.orderId)">✔ Accept</button>
+            </div>
+          </div>
+
+          <!-- Items Table -->
+          <table class="bb-items-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th class="right">Qty</th>
+                <th class="right">Unit Rate</th>
+                <th class="right">Line Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let item of quote.items">
+                <td>{{ item.productName }}</td>
+                <td class="right">{{ item.quotedQuantity }}</td>
+                <td class="right">Rs {{ item.unitRate | number:'1.2-2' }}</td>
+                <td class="right"><strong>Rs {{ item.totalAmount | number:'1.2-2' }}</strong></td>
+              </tr>
+            </tbody>
+          </table>
+
+        </div><!-- /quote-block -->
+
+      </div><!-- /quotes-panel -->
+
+    </div><!-- /order-card -->
+  </ng-container>
+
+  <!-- ===================== TAB 2: HISTORY ===================== -->
+  <ng-container *ngIf="!loading && activeTab === 'history'">
+
+    <div *ngIf="historyOrders.length === 0" class="bb-empty">
+      <span>📂</span>
+      <p>No quote history yet.</p>
+    </div>
+
+    <div *ngFor="let order of historyOrders" class="bb-order-card">
+      <div class="bb-order-header" (click)="toggleOrder(order.orderId)">
+        <div class="bb-order-meta">
+          <span class="bb-order-num">{{ order.orderNumber || 'ORD-' + order.orderId }}</span>
+          <span class="bb-order-date">{{ order.orderCreatedAt | date:'MMM dd, yyyy' }}</span>
+          <span class="bb-bid-count">{{ order.quotes.length }} quote{{ order.quotes.length !== 1 ? 's' : '' }}</span>
+        </div>
+        <span class="bb-chevron" [class.open]="expandedOrderId === order.orderId">▼</span>
+      </div>
+
+      <div class="bb-quotes-panel" *ngIf="expandedOrderId === order.orderId">
+        <div *ngFor="let quote of order.quotes; let qi = index" class="bb-quote-block">
+          <div class="bb-quote-header">
+            <div class="bb-anon-label">
+              🏭 Quote #{{ qi + 1 }}
+              <span class="bb-quote-num">{{ quote.quoteNumber }}</span>
+              <span class="bb-status" [class.approved]="quote.quoteStatus === 'approved'" [class.rejected]="quote.quoteStatus === 'rejected'">
+                {{ quote.quoteStatus | titlecase }}
+              </span>
+            </div>
+            <div class="bb-quote-total">Rs {{ getQuoteTotal(quote) | number:'1.2-2' }}</div>
+          </div>
+          <table class="bb-items-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th class="right">Qty</th>
+                <th class="right">Unit Rate</th>
+                <th class="right">Line Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let item of quote.items">
+                <td>{{ item.productName }}</td>
+                <td class="right">{{ item.quotedQuantity }}</td>
+                <td class="right">Rs {{ item.unitRate | number:'1.2-2' }}</td>
+                <td class="right"><strong>Rs {{ item.totalAmount | number:'1.2-2' }}</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </ng-container>
+
+</div>
