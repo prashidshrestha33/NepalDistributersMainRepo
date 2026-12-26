@@ -428,38 +428,33 @@ namespace Marketplace.Api.Controllers
 
             if (!string.IsNullOrEmpty(req.Provider))
             {
-                // Social login
-                if (req.Provider == "GOOGLE")
-                {
-                    string tokenHash = _hasher.HashPassword(user, req.id ?? string.Empty);
-                    if (string.IsNullOrEmpty(user.GoogleId))
-                    {
-                        _users.UpdateToken(user.Email, tokenHash);
-                    }
+                var provider = req.Provider.Trim().ToUpperInvariant();
+                var rawSocialId = req.id ?? string.Empty;
 
-                    verify = _hasher.VerifyHashedPassword(
-                        user,
-                        !string.IsNullOrEmpty(user.GoogleId)?user.GoogleId : tokenHash,
-                        req.id ?? string.Empty
-                    );
-                }
-                else if (req.Provider == "FACEBOOK")
+                if (provider == "GOOGLE" || provider == "FACEBOOK")
                 {
-                    string tokenHash = _hasher.HashPassword(user, req.id ?? string.Empty);
-                    if (string.IsNullOrEmpty(user.FacebookId))
+                    var existingSocialId = provider == "GOOGLE" ? user.GoogleId : user.FacebookId;
+
+                    if (string.IsNullOrEmpty(existingSocialId) || existingSocialId == rawSocialId)
                     {
-                        _users.UpdateToken(user.Email, null, tokenHash);
+                        // User registered without social ID yet (or linked with raw ID): register hashed ID and allow login
+                        string tokenHash = _hasher.HashPassword(user, rawSocialId);
+                        if (provider == "GOOGLE")
+                            await _users.UpdateTokenAsync(user.Email, googleId: tokenHash);
+                        else
+                            await _users.UpdateTokenAsync(user.Email, facebookId: tokenHash);
+
+                        verify = PasswordVerificationResult.Success;
                     }
-                    verify = _hasher.VerifyHashedPassword(
-                        user,
-                        !string.IsNullOrEmpty(user.FacebookId) ? user.FacebookId : tokenHash,
-                        req.id ?? string.Empty
-                    );
+                    else
+                    {
+                        verify = _hasher.VerifyHashedPassword(user, existingSocialId, rawSocialId);
+                    }
                 }
             }
             else if (!string.IsNullOrEmpty(req.OTP))
             {
-                otpValid = await _users.CheckAuthTokenAsync(user.Id, req.OTP);
+                otpValid = await _users.CheckAuthTokenAsync(user.Id, req.OTP.Trim().ToUpperInvariant());
             }
             else if (!string.IsNullOrEmpty(user.PasswordHash))
             {
@@ -496,7 +491,31 @@ namespace Marketplace.Api.Controllers
                     }
                 ));
             }
-            if (user.ApproveFG == "n")
+            var isSuperAdminCompany = string.Equals(user.CompanyType, "ADMIN", StringComparison.OrdinalIgnoreCase);
+
+            if (!isSuperAdminCompany && string.Equals(user.ApproveFG, "s", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!user.SuspendTs.HasValue || user.SuspendTs.Value > DateTime.UtcNow)
+                {
+                    var untilPart = user.SuspendTs.HasValue
+                        ? $" until {user.SuspendTs.Value:yyyy-MM-dd HH:mm} UTC"
+                        : string.Empty;
+                    var reasonPart = !string.IsNullOrWhiteSpace(user.RejectComment)
+                        ? $" Reason: {user.RejectComment}"
+                        : string.Empty;
+
+                    return StatusCode(403, ApiResponse<LoginResponse>.Create(
+                        403,
+                        new LoginResponse
+                        {
+                            Success = false,
+                            Status = LoginStatus.ApprovalPending,
+                            Message = $"Your user is suspended{untilPart}.{reasonPart}"
+                        }
+                    ));
+                }
+            }
+            else if (!isSuperAdminCompany && string.Equals(user.ApproveFG, "n", StringComparison.OrdinalIgnoreCase))
             {
                 return StatusCode(403, ApiResponse<LoginResponse>.Create(
                     403,

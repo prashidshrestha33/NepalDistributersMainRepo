@@ -33,7 +33,14 @@
       </button>
     </div>
 
-    <button class="verify-btn" (click)="submit()">Verify</button>
+    <div *ngIf="otpError$ | async as otpError"
+      style="margin-top: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid #fecdd3; background: #fff1f2; color: #be123c; font-size: 12px; font-weight: 600;">
+      {{ otpError }}
+    </div>
+
+    <button class="verify-btn" [disabled]="otpVerifying$ | async" (click)="submit()">
+      {{ (otpVerifying$ | async) ? 'Verifying...' : 'Verify' }}
+    </button>
     <button class="cancel-btn" (click)="closePopup()">Cancel</button>
   </div>
 </div>

@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
+import Swal from 'sweetalert2';
 
 import { QuotationService } from '../../../../services/management/management.service';
 import { environment } from '../../../../../../environments/environment';
@@ -28,6 +29,25 @@ export class QuotationsComponent implements OnInit {
 
   // --- PRICING EDITOR STATE ---
   selectedRequest: any = null;
+  expandedOrderNumber: string | null = null;
+
+  toggleRequestExpand(req: any) {
+    this.expandedOrderNumber = this.expandedOrderNumber === req.orderNumber ? null : req.orderNumber;
+  }
+
+  onQuoteQuantityChange(item: any, value: any, inputEl?: HTMLInputElement) {
+    const maxQty = Number(item.requestedQuantity) || 0;
+    let num = Number(value);
+    if (isNaN(num) || num < 0) {
+      num = 0;
+    } else if (maxQty > 0 && num > maxQty) {
+      num = maxQty;
+    }
+    item.quoteQuantity = num;
+    if (inputEl && String(inputEl.value) !== String(num)) {
+      inputEl.value = String(num);
+    }
+  }
   quoteExpiryDate: string = '';
   deliveryCharge: number = 0;
   notes: string = '';
@@ -102,7 +122,10 @@ export class QuotationsComponent implements OnInit {
         this.groupedRequests = Object.values(groups);
         this.loading = false;
       },
-      error: () => this.loading = false
+      error: (err) => {
+        console.error('Error loading seller requests:', err);
+        this.loading = false;
+      }
     });
   }
 
@@ -182,7 +205,10 @@ export class QuotationsComponent implements OnInit {
         this.sentQuotations = (res.data || res.result || res) as any[];
         this.loading = false;
       },
-      error: () => this.loading = false
+      error: (err) => {
+        console.error('Error loading seller requests:', err);
+        this.loading = false;
+      }
     });
   }
 
@@ -205,6 +231,7 @@ export class QuotationsComponent implements OnInit {
       item.unitRate = item.unitRate || null;
       item.hasVat = item.hasVat || false;
       item.quoteQuantity = item.requestedQuantity;
+      item.selected = true;
     });
 
     this.deliveryCharge = request.deliveryCharge || 0;
@@ -226,6 +253,7 @@ export class QuotationsComponent implements OnInit {
               item.unitRate = savedItem.unitRate;
               item.hasVat = savedItem.hasVat;
               if (savedItem.quoteQuantity) item.quoteQuantity = savedItem.quoteQuantity;
+              if (savedItem.selected !== undefined) item.selected = savedItem.selected;
             }
           });
         }
@@ -252,7 +280,8 @@ export class QuotationsComponent implements OnInit {
         productId: i.productId,
         unitRate: i.unitRate,
         hasVat: i.hasVat,
-        quoteQuantity: i.quoteQuantity
+        quoteQuantity: i.quoteQuantity,
+        selected: i.selected
       }))
     };
     localStorage.setItem(draftKey, JSON.stringify(draftData));
@@ -288,8 +317,22 @@ export class QuotationsComponent implements OnInit {
     }
   }
 
+  get allQuoteItemsSelected(): boolean {
+    return !!this.selectedRequest?.items?.length && this.selectedRequest.items.every((i: any) => i.selected);
+  }
+
+  get selectedQuoteItemsCount(): number {
+    return (this.selectedRequest?.items || []).filter((i: any) => i.selected).length;
+  }
+
+  toggleAllQuoteItems(checked: boolean) {
+    if (!this.selectedRequest?.items) return;
+    this.selectedRequest.items.forEach((i: any) => (i.selected = checked));
+  }
+
   // Calculation properties
   getItemSubtotal(item: any): number {
+    if (!item.selected) return 0;
     return (item.quoteQuantity || 0) * (item.unitRate || 0);
   }
 
@@ -303,7 +346,7 @@ export class QuotationsComponent implements OnInit {
   get totalVat(): number {
     if (!this.selectedRequest) return 0;
     return this.selectedRequest.items.reduce((sum: number, item: any) => {
-      if (item.hasVat) {
+      if (item.selected && item.hasVat) {
         return sum + (this.getItemSubtotal(item) * 0.13);
       }
       return sum;
@@ -315,21 +358,27 @@ export class QuotationsComponent implements OnInit {
   }
 
   submitFinalQuote() {
-    const missingRates = this.selectedRequest.items.some((i: any) => !i.unitRate || i.unitRate <= 0);
-    if (missingRates) {
-      alert("Please enter a valid Unit Rate for all selected products before submitting.");
+    const selectedItems = (this.selectedRequest?.items || []).filter((i: any) => i.selected);
+    if (selectedItems.length === 0) {
+      Swal.fire('Select Product', 'Please select at least one product to quote.', 'warning');
       return;
     }
 
-    const invalidQuantities = this.selectedRequest.items.some((i: any) => !i.quoteQuantity || i.quoteQuantity <= 0 || i.quoteQuantity > i.requestedQuantity);
+    const missingRates = selectedItems.some((i: any) => !i.unitRate || i.unitRate <= 0);
+    if (missingRates) {
+      Swal.fire('Invalid Rate', 'Please enter a valid Unit Rate for all selected products before submitting.', 'warning');
+      return;
+    }
+
+    const invalidQuantities = selectedItems.some((i: any) => !i.quoteQuantity || i.quoteQuantity <= 0 || i.quoteQuantity > i.requestedQuantity);
     if (invalidQuantities) {
-      alert("Please enter a valid Quantity (between 1 and the maximum requested amount) for all products.");
+      Swal.fire('Invalid Quantity', 'Please enter a valid Quantity (between 1 and the maximum requested amount) for all selected products.', 'warning');
       return;
     }
 
     this.submitting = true;
 
-    const itemsArr = this.selectedRequest.items.map((i: any) => ({
+    const itemsArr = selectedItems.map((i: any) => ({
       orderId: i.orderId,
       orderItemId: i.orderItemId,
       productId: i.productId,
@@ -355,7 +404,7 @@ export class QuotationsComponent implements OnInit {
       },
       error: () => {
         this.submitting = false;
-        alert('Error submitting quotation. Please try again.');
+        Swal.fire('Error', 'Error submitting quotation. Please try again.', 'error');
       }
     });
   }

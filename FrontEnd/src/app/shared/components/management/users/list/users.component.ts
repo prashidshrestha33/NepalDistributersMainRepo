@@ -1,20 +1,23 @@
 import { Component, OnInit } from '@angular/core';
 
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { UserService } from '../../../../services/management/user.service';
 import type { User } from '../../../../services/management/user.service';
 import { UiService } from '../../../../../ui.service';
+import { AuthService } from '../../../../services/auth.service';
+import { UserFormComponent } from '../form/user-form.component';
 
 @Component({
   selector: 'app-users',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterModule, UserFormComponent],
   templateUrl: './users.component.html',
   styleUrl: './users.component.css'
 })
 export class UsersComponent implements OnInit {
+  showAddUserModal = false;
   users: User[] = [];
   filteredUsers: User[] = [];
   searchTerm: string = '';
@@ -34,30 +37,30 @@ export class UsersComponent implements OnInit {
   constructor(private userService: UserService,
     private route: ActivatedRoute,
     private ui: UiService,
-    private router: Router) {}
+    private router: Router,
+    private authService: AuthService) {}
 
   ngOnInit() {
-     this.route.queryParams.subscribe(params => {
+    this.route.queryParams.subscribe(params => {
       const id = params['companyId'];
-      const tokenString  = localStorage.getItem('userClaims') || sessionStorage.getItem('userClaims');
-  
-      if (id) {
-        this.catalogId = +id; 
+      const isSuperAdmin = this.authService.isSuperAdmin();
+      const ownCompanyId = this.authService.getCompanyId();
+
+      // R-Admin / W-Admin / M-Admin can ONLY view users of their own company
+      if (!isSuperAdmin && ownCompanyId) {
+        this.catalogId = ownCompanyId;
         this.loadUsers();
-      } 
-      else if(tokenString)
-      {
-             const token = JSON.parse(tokenString); 
-             this.catalogId = +token.company_id;
-             
+      } else if (id) {
+        this.catalogId = +id;
         this.loadUsers();
-             
+      } else if (ownCompanyId) {
+        this.catalogId = ownCompanyId;
+        this.loadUsers();
+      } else {
+        this.router.navigate(['/management/company']);
       }
-        else {
-     this.router.navigate(['/management/static-values-catalog']);
-      }
-  });
-}
+    });
+  }
 
   loadUsers() {
     this.loading = true;
@@ -186,5 +189,13 @@ export class UsersComponent implements OnInit {
   openRegisterUser() {
       
     this.ui.openRegisterLink(this.catalogId || 0);      
+  }
+
+  openAddUserModal() {
+    this.showAddUserModal = true;
+  }
+
+  onUserCreated() {
+    this.loadUsers();
   }
 }

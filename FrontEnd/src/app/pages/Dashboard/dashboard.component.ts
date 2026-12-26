@@ -1,18 +1,35 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { BaseChartDirective } from 'ng2-charts';
 import { Chart, registerables, ChartConfiguration, ChartOptions } from 'chart.js';
+import { ApiGatewayService } from '../../shared/services/api-gateway.service';
+import { AuthService } from '../../shared/services/auth.service';
 
 Chart.register(...registerables);
 
-interface Order {
+interface DashboardOrder {
   id: number;
+  orderNumber: string;
   customer: string;
   product: string;
-  date: Date;
+  itemCount?: number;
+  date: string | Date;
   amount: number;
   status: string;
+}
+
+interface CategoryRequestItem {
+  orderId: number;
+  orderNumber: string;
+  buyerCompanyName: string;
+  buyerType: string;
+  status: string;
+  createdAt: string | Date;
+  productName: string;
+  categoryName: string;
+  quantity: number;
+  unit: string;
 }
 
 @Component({
@@ -22,24 +39,47 @@ interface Order {
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.css']
 })
-export class DashboardComponent {
+export class DashboardComponent implements OnInit {
   today = new Date();
   selectedPeriod: '6M' | '1Y' = '6M';
+  loading = true;
+  isSuperAdmin = false;
+  companyType = '';
 
   stats = {
-    totalOrders: 120,
-    totalDeals: 85,
-    totalProducts: 300,
-    creditPoints: 4500
+    totalOrders: 0,
+    totalDeals: 0,
+    totalProducts: 0,
+    creditPoints: 0,
+    totalTransactions: 0,
+    pendingTransactions: 0,
+    totalSiteVisits: 0,
+    todaySiteVisits: 0,
+    todaysPurchaseRequests: 0,
+    newRequestsCount: 0,
+    pendingCreditRequests: 0,
+    totalCreditRequests: 0,
+    totalCompanies: 0,
+    totalSuspendedCompanies: 0,
+    totalRetailers: 0,
+    totalWholesalers: 0,
+    totalManufacturers: 0,
+    totalDealers: 0,
+    totalSuccessfulTransactions: 0,
+    quotesSent: 0,
+    dealsClosed: 0
   };
 
-  // Line / Area chart
+  monthlySeries: { label: string; amount: number }[] = [];
+  orders: DashboardOrder[] = [];
+  latestCategoryRequests: CategoryRequestItem[] = [];
+
   lineChartData: ChartConfiguration<'line'>['data'] = {
     labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
     datasets: [
       {
         label: 'Revenue (Rs.)',
-        data: [5000, 8000, 6200, 9400, 12100, 15400],
+        data: [0, 0, 0, 0, 0, 0],
         borderColor: '#0D9488',
         borderWidth: 2.5,
         backgroundColor: (context: any) => {
@@ -104,12 +144,11 @@ export class DashboardComponent {
     }
   };
 
-  // Doughnut chart
   pieChartData: ChartConfiguration<'doughnut'>['data'] = {
     labels: ['Quotation Sent', 'Deals Closed'],
     datasets: [
       {
-        data: [80, 45],
+        data: [0, 0],
         backgroundColor: ['#0F172A', '#14B8A6'],
         hoverBackgroundColor: ['#1E293B', '#0D9488'],
         borderWidth: 0,
@@ -134,10 +173,95 @@ export class DashboardComponent {
     }
   };
 
-  orders: Order[] = [
-    { id: 1, customer: 'John Doe', product: 'Product A', date: new Date(), amount: 500, status: 'Pending' },
-    { id: 2, customer: 'Jane Smith', product: 'Product B', date: new Date(), amount: 800, status: 'Completed' }
-  ];
+  constructor(
+    private apiGateway: ApiGatewayService,
+    private authService: AuthService
+  ) {}
+
+  ngOnInit(): void {
+    this.isSuperAdmin = this.authService.isSuperAdmin();
+    this.companyType = this.authService.getUserRoleAndCompanyType().companyType || '';
+    this.loadDashboard();
+  }
+
+  loadDashboard(): void {
+    this.loading = true;
+    this.apiGateway.get<any>('/api/Dashboard/summary', { requiresAuth: true }).subscribe({
+      next: (res) => {
+        const data = res?.result || res?.data || res;
+        if (!data) {
+          this.loading = false;
+          return;
+        }
+        this.isSuperAdmin = !!data.isSuperAdmin;
+        const s = data.stats || {};
+        this.stats = {
+          totalOrders: Number(s.totalOrders ?? 0),
+          totalDeals: Number(s.totalDeals ?? 0),
+          totalProducts: Number(s.totalProducts ?? 0),
+          creditPoints: Number(s.creditPoints ?? 0),
+          totalTransactions: Number(s.totalTransactions ?? 0),
+          pendingTransactions: Number(s.pendingTransactions ?? 0),
+          totalSiteVisits: Number(s.totalSiteVisits ?? 0),
+          todaySiteVisits: Number(s.todaySiteVisits ?? 0),
+          todaysPurchaseRequests: Number(s.todaysPurchaseRequests ?? 0),
+          newRequestsCount: Number(s.newRequestsCount ?? 0),
+          pendingCreditRequests: Number(s.pendingCreditRequests ?? 0),
+          totalCreditRequests: Number(s.totalCreditRequests ?? 0),
+          totalCompanies: Number(s.totalCompanies ?? 0),
+          totalSuspendedCompanies: Number(s.totalSuspendedCompanies ?? 0),
+          totalRetailers: Number(s.totalRetailers ?? 0),
+          totalWholesalers: Number(s.totalWholesalers ?? 0),
+          totalManufacturers: Number(s.totalManufacturers ?? 0),
+          totalDealers: Number(s.totalDealers ?? 0),
+          totalSuccessfulTransactions: Number(s.totalSuccessfulTransactions ?? s.dealsClosed ?? 0),
+          quotesSent: Number(s.quotesSent ?? 0),
+          dealsClosed: Number(s.dealsClosed ?? 0)
+        };
+
+        this.monthlySeries = Array.isArray(data.monthlySeries) ? data.monthlySeries : [];
+        this.applyLineChartPeriod();
+
+        this.pieChartData = {
+          ...this.pieChartData,
+          datasets: [{
+            ...this.pieChartData.datasets[0],
+            data: [this.stats.quotesSent, this.stats.dealsClosed]
+          }]
+        };
+
+        this.orders = (data.recentOrders || []).map((o: any) => ({
+          id: o.id,
+          orderNumber: o.orderNumber || `ORD-${o.id}`,
+          customer: o.customer || 'Company',
+          product: o.itemCount && o.itemCount > 1 ? `${o.product} (+${o.itemCount - 1} more)` : (o.product || 'Order Items'),
+          itemCount: o.itemCount,
+          date: o.date,
+          amount: Number(o.amount ?? 0),
+          status: o.status || 'Pending'
+        }));
+
+        this.latestCategoryRequests = (data.latestCategoryRequests || []).map((r: any) => ({
+          orderId: r.orderId,
+          orderNumber: r.orderNumber || `ORD-${r.orderId}`,
+          buyerCompanyName: r.buyerCompanyName || 'Buyer',
+          buyerType: r.buyerType || '',
+          status: r.status || 'pending',
+          createdAt: r.createdAt,
+          productName: r.productName || 'Product',
+          categoryName: r.categoryName || 'Category',
+          quantity: Number(r.quantity ?? 1),
+          unit: r.unit || 'pcs'
+        }));
+
+        this.loading = false;
+      },
+      error: (err) => {
+        console.error('Failed to load dashboard summary', err);
+        this.loading = false;
+      }
+    });
+  }
 
   get totalQuotesAndDeals(): number {
     const data = this.pieChartData.datasets[0].data as number[];
@@ -166,18 +290,21 @@ export class DashboardComponent {
 
   setPeriod(period: '6M' | '1Y') {
     this.selectedPeriod = period;
-    if (period === '6M') {
-      this.lineChartData = {
-        ...this.lineChartData,
-        labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
-        datasets: [{ ...this.lineChartData.datasets[0], data: [5000, 8000, 6200, 9400, 12100, 15400] }]
-      };
-    } else {
-      this.lineChartData = {
-        ...this.lineChartData,
-        labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-        datasets: [{ ...this.lineChartData.datasets[0], data: [5000, 8000, 6200, 9400, 12100, 15400, 14200, 16800, 18900, 17500, 21200, 24600] }]
-      };
-    }
+    this.applyLineChartPeriod();
+  }
+
+  private applyLineChartPeriod(): void {
+    const slice = this.selectedPeriod === '6M'
+      ? this.monthlySeries.slice(-6)
+      : this.monthlySeries;
+
+    this.lineChartData = {
+      ...this.lineChartData,
+      labels: slice.map(m => m.label),
+      datasets: [{
+        ...this.lineChartData.datasets[0],
+        data: slice.map(m => Number(m.amount ?? 0))
+      }]
+    };
   }
 }

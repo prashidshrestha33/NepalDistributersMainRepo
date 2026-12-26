@@ -18,6 +18,7 @@ import { interval } from 'rxjs';
 import { switchMap, takeWhile } from 'rxjs/operators';
 
 import { UiService, StatusPopupState } from '../../../../../ui.service';
+import Swal from 'sweetalert2';
 type Product = ProductBase & { selected?: boolean };
 
 @Component({
@@ -79,6 +80,9 @@ export class ProductsComponent implements OnInit {
   sortColumn: string = '';
   sortDirection: 'asc' | 'desc' = 'asc';
   activeStatusFilter: 'all' | 'active' | 'inactive' = 'all';
+  approvalFilter: 'all' | 'approved' | 'waiting' = 'all';
+  selectedCompanyFilter: string = '';
+  availableCompanies: string[] = [];
   isMyProducts: boolean = false;
   
   stats = {
@@ -93,6 +97,21 @@ export class ProductsComponent implements OnInit {
 
   // View mode & image fallback
   viewMode: 'grid' | 'table' = 'grid';
+  rightFilterOpen: boolean = true;
+  expandedFilterCategories = new Set<number>();
+
+  toggleFilterCategoryExpand(catId: number, event: MouseEvent): void {
+    event.stopPropagation();
+    if (this.expandedFilterCategories.has(catId)) {
+      this.expandedFilterCategories.delete(catId);
+    } else {
+      this.expandedFilterCategories.add(catId);
+    }
+  }
+
+  isFilterCategoryExpanded(catId: number): boolean {
+    return this.expandedFilterCategories.has(catId);
+  }
   brokenImageIds = new Set<number>();
 
   // Pending orders shortcut properties
@@ -149,7 +168,12 @@ export class ProductsComponent implements OnInit {
     if (this.companyType === 'ADMIN') {
       this.canAddProduct = true;
       this.canApproveProduct = true;
-    } else if (this.companyType === 'MANUFACTURER' || this.companyType === 'WHOLESALER') {
+    } else if (
+      this.companyType === 'MANUFACTURER' ||
+      this.companyType === 'WHOLESALER' ||
+      this.companyType === 'RETAILER'
+    ) {
+      // Retailers, Wholesalers & Manufacturers can add products, requiring Super Admin approval
       this.canAddProduct = true;
       this.canApproveProduct = false;
     } else {
@@ -160,7 +184,11 @@ export class ProductsComponent implements OnInit {
 
   canEditProduct(product: Product): boolean {
     if (this.companyType === 'ADMIN') return true;
-    if (this.companyType === 'MANUFACTURER' || this.companyType === 'WHOLESALER') {
+    if (
+      this.companyType === 'MANUFACTURER' ||
+      this.companyType === 'WHOLESALER' ||
+      this.companyType === 'RETAILER'
+    ) {
       const isApproved = (product.status || '').toLowerCase() === 'approved';
       return !isApproved;
     }
@@ -252,12 +280,19 @@ export class ProductsComponent implements OnInit {
             ...p,
             imageUrl: this.getImageUrl(p.imageName)
           }));
-          this.filteredProducts = [...this.products];
+          const compSet = new Set<string>();
+          this.products.forEach((p: any) => {
+            const cname = (p.companyName || p.createdByName || '').toString().trim();
+            if (cname) compSet.add(cname);
+          });
+          this.availableCompanies = Array.from(compSet).sort((a, b) => a.localeCompare(b));
+          this.applyClientFilters();
           this.totalCount = pagedData.totalCount ?? 0;
           this.totalPages = Math.ceil(this.totalCount / this.pageSize);
         } else {
           this.products = [];
           this.filteredProducts = [];
+          this.availableCompanies = [];
         }
         this.loading = false;
         this.fetchStats(); // Update stats as well
@@ -535,26 +570,68 @@ downloadTemplate() {
     this.updateBulkButtonState();
   }
 
+  filterByApprovalPill(filter: 'all' | 'approved' | 'waiting') {
+    if (filter !== 'all' && this.approvalFilter === filter) {
+      this.approvalFilter = 'all';
+    } else {
+      this.approvalFilter = filter;
+    }
+    this.applyClientFilters();
+  }
+
+  applyClientFilters() {
+    this.filteredProducts = this.products.filter((p: any) => {
+      if (this.approvalFilter !== 'all') {
+        const status = (p.status || '').toString().trim().toLowerCase();
+        const approveFg = (p.approveFg ?? p.approve_fg ?? '').toString().trim().toUpperCase();
+        const isApproved = status === 'approved' || approveFg === '1' || approveFg === 'Y';
+        if (this.approvalFilter === 'approved' && !isApproved) return false;
+        if (this.approvalFilter === 'waiting' && (isApproved || status === 'rejected')) return false;
+      }
+      if (this.selectedCompanyFilter) {
+        const cname = (p.companyName || p.createdByName || '').toString().trim();
+        if (cname !== this.selectedCompanyFilter) return false;
+      }
+      return true;
+    });
+    this.updateBulkButtonState();
+  }
+
   bulkApprove() {
+    this.bulkAction('Approved');
+  }
+
+  async bulkReject() {
+    const selectedProducts = this.filteredProducts.filter(p => p.selected);
+    if (!selectedProducts.length) return;
+    const res = await Swal.fire({
+      title: `Reject ${selectedProducts.length} Product(s)?`,
+      input: 'text',
+      inputLabel: 'Rejection Reason (optional)',
+      inputPlaceholder: 'Enter reason...',
+      showCancelButton: true,
+      confirmButtonText: 'Reject Selected',
+      confirmButtonColor: '#e11d48'
+    });
+    if (!res.isConfirmed) return;
+    this.bulkAction('Rejected', (res.value || 'Bulk rejected').toString());
+  }
+
+  private bulkAction(action: 'Approved' | 'Rejected', remarks?: string) {
     const selectedProducts = this.filteredProducts.filter(p => p.selected);
     if (!selectedProducts.length) return;
 
-    // Experienced developer: Use AuthService to get synced claims from token
     const claims = this.authService.getTokenClaims();
-    
-    // Support both standard 'email' and .NET identity 'emailaddress' claim keys
-    // In .NET JWT, email is often 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'
-    const email = claims?.email || 
+    const email = claims?.email ||
                   claims?.['email'] ||
-                  claims?.['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'] || 
+                  claims?.['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'] ||
                   '';
 
     const requests = selectedProducts.map(p => {
-      // Use PascalCase to match .NET DTO properties exactly for better compatibility
-      const payload = { 
-        Action: 'Approved', 
-        Remarks: 'Bulk approved', 
-        Email: email 
+      const payload = {
+        Action: action,
+        Remarks: remarks || (action === 'Approved' ? 'Bulk approved' : 'Bulk rejected'),
+        Email: email
       };
       return this.productService.bulkApproveProduct(p.id, payload);
     });
@@ -563,19 +640,23 @@ downloadTemplate() {
     forkJoin(requests).subscribe({
       next: () => {
         selectedProducts.forEach(p => {
-          p.status = 'Approved';
+          p.status = action;
           p.selected = false;
         });
         this.canBulkApprove = false;
         this.allSelected = false;
         this.loading = false;
+        this.applyClientFilters();
         this.fetchStats();
-        this.showSnackbar(`${selectedProducts.length} products approved successfully!`, 'success');
+        this.showSnackbar(
+          `${selectedProducts.length} product(s) ${action.toLowerCase()} successfully!`,
+          action === 'Approved' ? 'success' : 'warning'
+        );
       },
       error: err => {
-        console.error('Bulk approve failed', err);
+        console.error(`Bulk ${action} failed`, err);
         this.loading = false;
-        this.showSnackbar('Bulk approve failed', 'error');
+        this.showSnackbar(`Bulk ${action.toLowerCase()} failed`, 'error');
       }
     });
   }
@@ -601,6 +682,8 @@ getImageUrl(imageName?: string): string {
   resetFilters() {
     this.searchTerm = '';
     this.activeStatusFilter = 'all';
+    this.approvalFilter = 'all';
+    this.selectedCompanyFilter = '';
     this.currentPage = 1;
     this.loadProducts();
   }

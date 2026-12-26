@@ -22,100 +22,80 @@ export class AuthRoleGuard implements CanActivate {
     }
 
     const { role, companyType } = this.authService.getUserRoleAndCompanyType();
+    const url = state.url.toLowerCase();
+    const isRoute = (path: string) => url.includes(path.toLowerCase());
 
-    // 1. ADMIN + admin has full access to everything
+    // 1. Super Admin (ADMIN + admin) has full access to everything
     if (companyType === 'ADMIN' && role === 'admin') {
       return true;
     }
 
-    // Determine the route path or route prefix
-    const url = state.url;
-
-    // Helper: matches route segments
-    const isRoute = (path: string) => url.includes(path);
-
-    // 2. /management/company
-    if (isRoute('/management/company')) {
-      const allowedTypes = ['Manufacturer', 'Wholesaler'];
-      if (allowedTypes.includes(companyType) && role === 'admin') {
-        return true;
-      }
+    // 2. Super Admin-only pages: Transactions, Homepage Settings, Company
+    if (
+      isRoute('/management/transactions') ||
+      isRoute('/management/homepage-static-values-catalog') ||
+      isRoute('/management/company')
+    ) {
       return this.router.createUrlTree(['/']);
     }
 
-    // 3. /management/users
+    // 3. Users — only R-Admin, W-Admin, D-Admin, M-Admin (plus Super Admin above)
     if (isRoute('/management/users')) {
-      const allowedTypes = ['Manufacturer', 'Wholesaler', 'Retailer'];
+      const allowedTypes = ['Manufacturer', 'Wholesaler', 'Distributor', 'Dealer', 'Retailer'];
       if (allowedTypes.includes(companyType) && role === 'admin') {
         return true;
       }
       return this.router.createUrlTree(['/']);
     }
 
-    // 4. /management/categories
+    // 4. Categories — Wholesaler / Distributor / Manufacturer (and Super Admin)
     if (isRoute('/management/categories')) {
-      const allowedTypes = ['Manufacturer', 'Wholesaler'];
-      if (allowedTypes.includes(companyType)) {
+      if (['Manufacturer', 'Wholesaler', 'Distributor', 'Dealer'].includes(companyType)) {
         return true;
       }
       return this.router.createUrlTree(['/']);
     }
 
-    // 5. /management/products
+    // 5. Products — All non-admin company types (and Super Admin)
     if (isRoute('/management/products')) {
-      const allowedTypes = ['Manufacturer', 'Wholesaler', 'Retailer'];
-      if (allowedTypes.includes(companyType)) {
+      if (['Manufacturer', 'Wholesaler', 'Distributor', 'Dealer', 'Retailer'].includes(companyType)) {
         return true;
       }
       return this.router.createUrlTree(['/']);
     }
 
-    // 6. /management/orders/add (AddOrder)
-    if (isRoute('/management/orders/add')) {
-      if (companyType === 'Retailer') {
+    // 6. Buyer Order routes (Add Order, Track Order, My Orders) — All non-admin company types
+    if (
+      isRoute('/management/orders/add') ||
+      isRoute('/management/orders/track') ||
+      isRoute('/management/buyerbids')
+    ) {
+      if (['Retailer', 'Wholesaler', 'Distributor', 'Dealer', 'Manufacturer'].includes(companyType)) {
         return true;
       }
       return this.router.createUrlTree(['/']);
     }
 
-    // 7. /management/orders/track
-    if (isRoute('/management/orders/track')) {
-      if (companyType === 'Retailer') {
+    // 7. Seller routes (Sales Board, Quotations, Buyers Request) — Wholesaler / Distributor / Manufacturer (Retailer excluded)
+    if (
+      isRoute('/management/salesboard') ||
+      isRoute('/management/quotations') ||
+      isRoute('/management/buyers-requests')
+    ) {
+      if (['Manufacturer', 'Wholesaler', 'Distributor', 'Dealer'].includes(companyType)) {
         return true;
       }
       return this.router.createUrlTree(['/']);
     }
 
-    // 8. /management/SalesBoard
-    if (isRoute('/management/SalesBoard')) {
-      const allowedTypes = ['Manufacturer', 'Wholesaler'];
-      if (allowedTypes.includes(companyType)) {
-        return true;
-      }
-      return this.router.createUrlTree(['/']);
+    // 8. Static values / Brand management (all authenticated roles can view/add Brand; backend enforces approval)
+    if (isRoute('/management/static-values')) {
+      return true;
     }
 
-    // 9. /management/quotations
-    if (isRoute('/management/quotations')) {
-      const allowedTypes = ['Manufacturer', 'Wholesaler'];
-      if (allowedTypes.includes(companyType)) {
-        return true;
-      }
-      return this.router.createUrlTree(['/']);
-    }
-
-    // 10. /management/BuyerBids
-    if (isRoute('/management/BuyerBids') || isRoute('/management/buyerbids')) {
-      if (companyType === 'Retailer') {
-        return true;
-      }
-      return this.router.createUrlTree(['/']);
-    }
-
-    // 11. /management/feedback
+    // 9. Feedback — Wholesaler / Manufacturer / Super Admin
     if (isRoute('/management/feedback')) {
-      const allowedTypes = ['Manufacturer', 'Wholesaler'];
-      if (allowedTypes.includes(companyType)) {
+      if (['Manufacturer', 'Wholesaler'].includes(companyType)) {
         return true;
       }
       return this.router.createUrlTree(['/']);

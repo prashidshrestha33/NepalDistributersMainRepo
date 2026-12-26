@@ -30,8 +30,12 @@ namespace Marketpalce.Repository.Repositories.UserReop
     users.updated_at AS UpdatedAt,
     users.last_login_at AS LastLoginAt,
     users.fmc_token AS FmcToken,
-    case when isnull(companie.approve_fg,'n')='y' then 'y' else 'n'
+    case when isnull(companie.approve_fg,'n')='y' then 'y'
+         when UPPER(isnull(companie.approve_fg,'n'))='S' then 's'
+         else 'n'
     end AS ApproveFG,
+    companie.suspendts AS SuspendTs,
+    companie.reject_comment AS RejectComment,
     companie.name as CompanyName,
     companie.company_type as CompanyType
     FROM dbo.users as users join 
@@ -46,36 +50,27 @@ namespace Marketpalce.Repository.Repositories.UserReop
             return await _db.QueryFirstOrDefaultAsync<MarketplaceUser>(sql, new { Email = email, GoogleId = googleId, FacebookId = facebookId });
         }
 
-        public void UpdateToken(string email, string googleId = null, string facebookId = null)
+        public async Task UpdateTokenAsync(string email, string? googleId = null, string? facebookId = null)
         {
-            try
-            {
-                string sql = null;
-                object parameters = null;
+            string? sql = null;
+            object? parameters = null;
 
-                if (googleId != null)
-                {
-                    sql = "UPDATE users SET google_id = @googleId WHERE email = @email";
-                    parameters = new { email, googleId };
-                }
-                else if (facebookId != null)
-                {
-                    sql = "UPDATE users SET facebook_id = @facebookId WHERE email = @email";
-                    parameters = new { email, facebookId };
-                }
-                else
-                {
-                    // Nothing to update
-                    return;
-                }
-
-                _db.ExecuteAsync(sql, parameters);                
-            }
-            catch (Exception ex)
+            if (googleId != null)
             {
-                // Optional: log exception
-                throw;
+                sql = "UPDATE users SET google_id = @googleId WHERE LOWER(email) = LOWER(@email)";
+                parameters = new { email, googleId };
             }
+            else if (facebookId != null)
+            {
+                sql = "UPDATE users SET facebook_id = @facebookId WHERE LOWER(email) = LOWER(@email)";
+                parameters = new { email, facebookId };
+            }
+            else
+            {
+                return;
+            }
+
+            await _db.ExecuteAsync(sql, parameters);
         }
         public async Task<long> CreateAsync(MarketplaceUser user, IDbTransaction? transaction = null)
         {

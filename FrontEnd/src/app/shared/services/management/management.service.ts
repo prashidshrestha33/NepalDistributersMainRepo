@@ -108,6 +108,7 @@ export interface StaticValue {
   staticValueKey: string;
   staticData?: string;
   displayOrder:  string;
+  staticDesc?: string;
   catalogTitle?: string;
   keyTitle?: string;
   dataTitle?: string;
@@ -189,16 +190,19 @@ export class CategoryService {
   }
 
   private normalizeCategories(cats: any[]): Category[] {
-    return cats.map((c: any) => ({
-      id: Number(c.id ?? c.Id ?? c.ID),
-      name: c.name ?? c.Name,
-      slug: c.slug ?? c.Slug,
-      parentId: (c.parentId != null && c.parentId !== '') ? Number(c.parentId ?? c.ParentId ?? c.parent_id) : null,
-      depth: c.depth ?? c.Depth ?? 0,
-      image: c.image ?? c.Image,
-      activeFlag: c.activeFlag ?? c.ActiveFlag ?? true,
-      children: c.children && Array.isArray(c.children) ? this.normalizeCategories(c.children) : []
-    })) as Category[];
+    return cats.map((c: any) => {
+      const rawParentId = c.parentId ?? c.ParentId ?? c.parent_id;
+      return {
+        id: Number(c.id ?? c.Id ?? c.ID),
+        name: c.name ?? c.Name,
+        slug: c.slug ?? c.Slug,
+        parentId: (rawParentId != null && rawParentId !== '' && Number(rawParentId) !== 0) ? Number(rawParentId) : null,
+        depth: c.depth ?? c.Depth ?? 0,
+        image: c.image ?? c.Image,
+        activeFlag: c.activeFlag ?? c.ActiveFlag ?? true,
+        children: c.children && Array.isArray(c.children) ? this.normalizeCategories(c.children) : []
+      };
+    }) as Category[];
   }
 
   private buildTree(flatList: any[]): Category[] {
@@ -578,7 +582,10 @@ export class QuotationService {
       { requiresAuth: true }
     );
   }  getSellerRequests(sellerCompanyId: number): Observable<any> {
-    return this.apiGateway.get<any>(`/api/Orders/seller-requests/${sellerCompanyId}`);
+    return this.apiGateway.get<any>(
+      `/api/Orders/seller-requests/${sellerCompanyId}`,
+      { requiresAuth: true }
+    );
   }
 submitBulkQuote(payload: any): Observable<any> {
     return this.apiGateway.post<any>(
@@ -607,6 +614,44 @@ submitBulkQuote(payload: any): Observable<any> {
  rejectQuote(quoteId: number): Observable<any> {
     return this.apiGateway.post<any>(
       `/api/Orders/buyer-reject-quote/${quoteId}`,
+      { requiresAuth: true }
+    );
+  }
+
+  submitBuyerCustomRequest(payload: any): Observable<any> {
+    return this.apiGateway.post<any>(
+      `/api/Orders/buyer-custom-request`,
+      payload,
+      { requiresAuth: true }
+    );
+  }
+
+  getSellerCustomRequests(): Observable<any> {
+    return this.apiGateway.get<any>(
+      `/api/Orders/seller-custom-requests`,
+      { requiresAuth: true }
+    );
+  }
+
+  approveSellerCustomRequest(requestId: number, deliveryCharge?: number): Observable<any> {
+    return this.apiGateway.post<any>(
+      `/api/Orders/seller-custom-request/${requestId}/approve`,
+      { deliveryCharge },
+      { requiresAuth: true }
+    );
+  }
+
+  rejectSellerCustomRequest(requestId: number): Observable<any> {
+    return this.apiGateway.post<any>(
+      `/api/Orders/seller-custom-request/${requestId}/reject`,
+      {},
+      { requiresAuth: true }
+    );
+  }
+
+  getAdminTransactions(): Observable<any> {
+    return this.apiGateway.get<any>(
+      `/api/Orders/admin-transactions`,
       { requiresAuth: true }
     );
   }
@@ -732,10 +777,11 @@ getStaticValueByFilter(filter: { catalogId?: string; staticId?: string; key?: st
   updateStaticValue(value: StaticValue): Observable<StaticValue> {
      const payload = {
   staticId: value.staticId,
-  catalogId: value.catalogId,
-  staticValueKey: value.staticValueKey,
-  staticData: value.staticData,
-  displayOrder: value.displayOrder
+  catalogId: Number(value.catalogId || 0),
+  staticValueKey: value.staticValueKey || '',
+  staticData: value.staticData || '',
+  displayOrder: value.displayOrder !== undefined && value.displayOrder !== null && value.displayOrder !== '' ? Number(value.displayOrder) : null,
+  approveFg: (value as any).approveFg ?? null
   };
     return this.apiGateway.put<StaticValue>(
       `/api/StaticValue/UpdateStaticValue`,
@@ -746,7 +792,7 @@ getStaticValueByFilter(filter: { catalogId?: string; staticId?: string; key?: st
 
   deleteStaticValue(id: number): Observable<void> {
     return this.apiGateway.delete<void>(
-      `/api/static-values/${id}`,
+      `/api/StaticValue/${id}`,
       { requiresAuth: true }
     );
   }

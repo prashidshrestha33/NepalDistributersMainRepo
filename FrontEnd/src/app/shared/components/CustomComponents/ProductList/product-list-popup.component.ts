@@ -1,13 +1,14 @@
 import { Component, Input, Output, EventEmitter, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Product, ProductService, Category, CategoryService } from '../../../services/management/management.service';
+import { Product, ProductService, Category, CategoryService, StaticValue, StaticValueService } from '../../../services/management/management.service';
 import { environment } from '../../../../../environments/environment';
+import { CatagoryDynamicComponent } from '../CatagoryDynamic/catagory-dynamic.component';
 
 @Component({
   selector: 'app-product-list-popup',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, CatagoryDynamicComponent],
   templateUrl: './product-list-popup.component.html',
   styleUrls: ['./product-list-popup.component.css']
 })
@@ -40,12 +41,17 @@ export class ProductListPopupComponent implements OnInit {
 
   // Custom Request Form State
   showCustomRequest = false;
+  brands: StaticValue[] = [];
+  manufactures: StaticValue[] = [];
+  units: StaticValue[] = [];
   customProduct = {
     name: '',
     quantity: 1,
-    unit: 'pcs',
+    unit: '',
     description: '',
-    categoryId: 1
+    categoryId: 0,
+    brandId: 0,
+    manufacturerId: 0
   };
   customProductImage: File | null = null;
   customProductImagePreview: string | null = null;
@@ -53,7 +59,8 @@ export class ProductListPopupComponent implements OnInit {
 
   constructor(
     private productService: ProductService,
-    private categoryService: CategoryService
+    private categoryService: CategoryService,
+    private staticValueService: StaticValueService
   ) { }
 
   ngOnInit(): void {
@@ -65,6 +72,7 @@ export class ProductListPopupComponent implements OnInit {
     }
 
     this.loadCategories();
+    this.loadBrandsAndManufactures();
 
     if (this.companyId) {
       this.loadProducts();
@@ -77,10 +85,6 @@ export class ProductListPopupComponent implements OnInit {
     this.categoryService.getCategories().subscribe({
       next: (cats) => {
         this.categories = cats;
-        // Default custom category to the first category if available
-        if (cats && cats.length > 0) {
-          this.customProduct.categoryId = cats[0].id;
-        }
       },
       error: (err) => {
         console.error('Error loading categories', err);
@@ -93,16 +97,18 @@ export class ProductListPopupComponent implements OnInit {
 
     this.productService.SearchProducts(this.keyWord || '').subscribe({
       next: (response: any) => {
-        const result = response?.data || [];
+        const result = response?.result?.data || response?.data || (Array.isArray(response?.result) ? response.result : Array.isArray(response) ? response : []);
 
-        this.products = result.map((p: Product) => ({
-          ...p,
-          imageUrl: this.getImageUrl((p as any).defaultImage),
-          unit: (p as any).unit || '',
+        this.products = result
+          .filter((p: Product) => (p.status || '').toString().trim().toUpperCase() !== 'REJECTED')
+          .map((p: Product) => ({
+            ...p,
+            imageUrl: this.getImageUrl((p as any).defaultImage),
+            unit: (p as any).unit || '',
 
-          // 2. Automatically check the box if it exists in our Memory Map!
-          selected: this.selectedItemsMap.has(p.id)
-        }));
+            // 2. Automatically check the box if it exists in our Memory Map!
+            selected: this.selectedItemsMap.has(p.id)
+          }));
 
         this.applyFilters();
       },
@@ -164,10 +170,19 @@ export class ProductListPopupComponent implements OnInit {
     return this.expandedCategories.has(catId);
   }
 
+  isProductApproved(p: any): boolean {
+    const status = (p?.status || '').toString().trim().toUpperCase();
+    const approveFg = (p?.approveFg ?? p?.approve_fg ?? '').toString().trim().toUpperCase();
+    return status === 'APPROVED' || approveFg === '1' || approveFg === 'Y';
+  }
+
   // ===============================
   // TOGGLE MULTI-SELECTION
   // ===============================
   toggleSelection(product: any): void {
+    if (!this.isProductApproved(product)) {
+      return;
+    }
     product.selected = !product.selected;
 
     if (product.selected) {
@@ -179,7 +194,8 @@ export class ProductListPopupComponent implements OnInit {
         unit: product.unit || 'pcs',
         unit_rate: product.price || product.rate || 0,
         total_amount: product.price || product.rate || 0,
-        remarks: ''
+        remarks: '',
+        isCustom: (product.status || '').toLowerCase() !== 'approved'
       };
 
       // Save to map
@@ -208,6 +224,35 @@ export class ProductListPopupComponent implements OnInit {
   // ===============================
   // CUSTOM PRODUCT REQUEST FLOW
   // ===============================
+  async loadBrandsAndManufactures(): Promise<void> {
+    try {
+      const catalogs = await this.staticValueService.getStaticValuesCatagory().toPromise();
+      const brandCatalog = catalogs?.find((c: any) => c.catalogName === 'Brand');
+      if (brandCatalog) {
+        const rawBrands = (await this.staticValueService.getStaticValues(brandCatalog.catalogId).toPromise()) || [];
+        this.brands = rawBrands.filter((x: any) => ((x.approveFg ?? x.ApproveFg ?? '') + '').toUpperCase() === 'Y');
+      }
+      const manufactureCatalog = catalogs?.find((c: any) => c.catalogName === 'Manufacture');
+      if (manufactureCatalog) {
+        const rawManufactures = (await this.staticValueService.getStaticValues(manufactureCatalog.catalogId).toPromise()) || [];
+        this.manufactures = rawManufactures.filter((x: any) => ((x.approveFg ?? x.ApproveFg ?? '') + '').toUpperCase() === 'Y');
+      }
+      const unitCatalog = catalogs?.find((c: any) => (c.catalogName || '').toLowerCase() === 'units');
+      if (unitCatalog) {
+        this.units = (await this.staticValueService.getStaticValues(unitCatalog.catalogId).toPromise()) || [];
+        if (this.units.length > 0 && !this.customProduct.unit) {
+          this.customProduct.unit = this.units[0].staticValueKey;
+        }
+      }
+    } catch (err) {
+      console.error('Error loading brands/manufacturers', err);
+    }
+  }
+
+  onCustomCategoryChosen(catId: number) {
+    this.customProduct.categoryId = catId || 0;
+  }
+
   openCustomRequestForm() {
     this.showCustomRequest = true;
     this.resetCustomProductForm();
@@ -239,24 +284,37 @@ export class ProductListPopupComponent implements OnInit {
       alert('Product name is required.');
       return;
     }
+    if (!this.customProduct.categoryId) {
+      alert('Please select a category.');
+      return;
+    }
+    if (!this.customProduct.brandId) {
+      alert('Please select a brand.');
+      return;
+    }
+    if (!this.customProduct.manufacturerId) {
+      alert('Please select a manufacturer.');
+      return;
+    }
 
     this.submittingCustom = true;
 
     // Create a new product payload matching what AddProduct expects
     const newProductPayload: Product = {
       id: 0,
-      name: this.customProduct.name,
+      name: this.customProduct.name.trim(),
       description: this.customProduct.description || 'Custom request item',
       defaultImage: '',
-      categoryId: this.customProduct.categoryId,
-      brandId: 0,
-      manufacturerId: 0,
+      categoryId: Number(this.customProduct.categoryId),
+      brandId: Number(this.customProduct.brandId),
+      manufacturerId: Number(this.customProduct.manufacturerId),
+      unit: this.customProduct.unit || 'pcs',
       rate: 0, // Custom items don't have catalog prices
       hsCode: '',
       status: 'Pending',
       categoryName: '',
       categorySlug: '',
-      seoTitle: this.customProduct.name,
+      seoTitle: this.customProduct.name.trim(),
       seoDescription: this.customProduct.description || 'Custom request item',
       activeFlag: true,
       createdBy: ''
@@ -268,10 +326,13 @@ export class ProductListPopupComponent implements OnInit {
 
     this.productService.createProduct(newProductPayload, images).subscribe({
       next: (createdProduct: any) => {
+        const createdId = createdProduct?.id || createdProduct?.result?.id;
+        const createdName = createdProduct?.name || createdProduct?.result?.name || this.customProduct.name;
+
         // Map the created product to the cart item format
         const orderItemFormat = {
-          productId: createdProduct.id,
-          productName: createdProduct.name,
+          productId: createdId,
+          productName: createdName,
           quantity: this.customProduct.quantity,
           unit_rate: 0,
           total_amount: 0,
@@ -281,19 +342,38 @@ export class ProductListPopupComponent implements OnInit {
         };
 
         // Add to selected map
-        this.selectedItemsMap.set(createdProduct.id, orderItemFormat);
+        this.selectedItemsMap.set(createdId, orderItemFormat);
+
+        // Immediately add to local products list so it is visible even while reloading
+        const createdItem = {
+          ...(createdProduct?.result || createdProduct),
+          id: createdId,
+          name: createdName,
+          categoryId: newProductPayload.categoryId,
+          brandId: newProductPayload.brandId,
+          manufacturerId: newProductPayload.manufacturerId,
+          unit: this.customProduct.unit,
+          status: 'Pending',
+          selected: true,
+          imageUrl: ''
+        };
+        if (!this.products.some(p => p.id === createdId)) {
+          this.products = [createdItem, ...this.products];
+          this.applyFilters();
+        }
 
         // Reset and close
         this.showCustomRequest = false;
         this.submittingCustom = false;
         this.resetCustomProductForm();
-        
-        // Reload products list so the custom product is indexed locally
+
+        // Reload products list so the custom product is indexed from backend
         this.loadProducts();
       },
       error: (err) => {
         console.error('Error adding custom product:', err);
-        alert('Failed to add custom product. Please try again.');
+        const msg = err?.error?.error || err?.error?.message || 'Failed to add custom product. Please try again.';
+        alert(msg);
         this.submittingCustom = false;
       }
     });
@@ -303,9 +383,11 @@ export class ProductListPopupComponent implements OnInit {
     this.customProduct = {
       name: '',
       quantity: 1,
-      unit: 'pcs',
+      unit: this.units.length > 0 ? this.units[0].staticValueKey : 'pcs',
       description: '',
-      categoryId: this.categories.length > 0 ? this.categories[0].id : 1
+      categoryId: 0,
+      brandId: 0,
+      manufacturerId: 0
     };
     this.customProductImage = null;
     this.customProductImagePreview = null;
@@ -321,18 +403,21 @@ export class ProductListPopupComponent implements OnInit {
       : 'assets/images/no-image.png';
   }
 
-  getCategoryName(categoryId: number): string {
-    const findName = (cats: Category[]): string => {
+  getCategoryName(categoryId: number, fallbackName?: string): string {
+    const findPath = (cats: Category[], trail: string[] = []): string[] | null => {
       for (const cat of cats) {
-        if (cat.id === categoryId) return cat.name;
+        const nextTrail = [...trail, cat.name];
+        if (cat.id === categoryId) return nextTrail;
         if (cat.children && cat.children.length > 0) {
-          const name = findName(cat.children);
-          if (name !== 'Category ' + categoryId) return name;
+          const found = findPath(cat.children, nextTrail);
+          if (found) return found;
         }
       }
-      return 'Category ' + categoryId;
+      return null;
     };
-    return findName(this.categories);
+    const path = findPath(this.categories);
+    if (path && path.length > 0) return path.join(' > ');
+    return fallbackName || ('Category ' + categoryId);
   }
 
   getBrandName(brandId: number): string {

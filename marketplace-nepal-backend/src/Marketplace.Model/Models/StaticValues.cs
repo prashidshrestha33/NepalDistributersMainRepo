@@ -16,6 +16,8 @@ namespace Marketplace.Model.Models
         public string CatalogTitle { get; set; }
         public string KeyTitle { get; set; }
         public string DataTitle { get; set; }
+        public string? ApproveFg { get; set; }
+        public string? StaticDesc { get; set; }
     }
 
     public class StaticValue
@@ -28,6 +30,8 @@ namespace Marketplace.Model.Models
         public string CatalogTitle { get; set; }
         public string KeyTitle { get; set; }
         public string DataTitle { get; set; }
+        public string? ApproveFg { get; set; }
+        public string? StaticDesc { get; set; }
     }
     public class StaticValueFilter
     {

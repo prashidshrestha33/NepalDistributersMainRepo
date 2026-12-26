@@ -144,62 +144,50 @@ export class AppSidebarComponent {
     const role = (authData.role || '').toLowerCase();
     const companyType = (authData.companyType || '').toUpperCase();
 
-    const baseItems: NavItem[] = [];
-
-    baseItems.push({
-      name: "Dashboard",
-      path: "/",
-      icon: ICONS.dashboard
-    });
+    const baseItems: NavItem[] = [
+      { name: "Dashboard", path: "/", icon: ICONS.dashboard }
+    ];
 
     if (companyType === 'ADMIN' && role === 'admin') {
+      // Super Admin menu
       baseItems.push(
-        { name: "Users", path: "/management/users", icon: ICONS.users },
         { name: "Company", path: "/management/company", icon: ICONS.company },
-        { name: "Product", path: "/management/products", icon: ICONS.product },
-        { name: "Category", path: "/management/categories", icon: ICONS.category },
-        { name: "Add Order", path: "/management/orders/add", icon: ICONS.addOrder },
-        { name: "Track Order", path: "/management/orders/track", icon: ICONS.trackOrder },
-        { name: "Buyer Bids", path: "/management/BuyerBids", icon: ICONS.buyerBids },
-        { name: "Sales Board", path: "/management/SalesBoard", icon: ICONS.salesBoard },
-        { name: "Quotations", path: "/management/quotations", icon: ICONS.quotations },
-        { name: "Setting", path: "/management/static-values", icon: ICONS.settings },
-        { name: "Homepage Settings", path: "/management/homepage-static-values-catalog", icon: ICONS.homepage }
-      );
-    } else if ((companyType === 'MANUFACTURER' || companyType === 'WHOLESALER') && role === 'admin') {
-      baseItems.push(
-        { name: "Users", path: "/management/users", icon: ICONS.users },
-        { name: "Company", path: "/management/company", icon: ICONS.company },
-        { name: "Product", path: "/management/products", icon: ICONS.product },
-        { name: "Category", path: "/management/categories", icon: ICONS.category },
-        { name: "Sales Board", path: "/management/SalesBoard", icon: ICONS.salesBoard },
-        { name: "Quotations", path: "/management/quotations", icon: ICONS.quotations }
-      );
-    } else if ((companyType === 'MANUFACTURER' || companyType === 'WHOLESALER') && role === 'editor') {
-      baseItems.push(
-        { name: "Product", path: "/management/products", icon: ICONS.product },
-        { name: "Category", path: "/management/categories", icon: ICONS.category },
-        { name: "Sales Board", path: "/management/SalesBoard", icon: ICONS.salesBoard },
-        { name: "Quotations", path: "/management/quotations", icon: ICONS.quotations }
-      );
-    } else if (companyType === 'RETAILER' && role === 'admin') {
-      baseItems.push(
-        { name: "Product", path: "/management/products", icon: ICONS.product },
-        { name: "Add Order", path: "/management/orders/add", icon: ICONS.addOrder },
-        { name: "Track Order", path: "/management/orders/track", icon: ICONS.trackOrder },
-        { name: "Buyer Bids", path: "/management/BuyerBids", icon: ICONS.buyerBids },
+        { name: "Transactions", path: "/management/transactions", new: true, icon: ICONS.salesBoard },
+        { name: "Credit Requests", path: "/management/credit-requests", new: true, icon: ICONS.buyerBids },
+        { name: "Products", path: "/management/products", icon: ICONS.product },
+        { name: "Categories", path: "/management/categories", icon: ICONS.category },
+        { name: "Static Values", path: "/management/static-values-catalog", icon: ICONS.settings },
+        { name: "Homepage Settings", path: "/management/homepage-static-values-catalog", icon: ICONS.homepage },
         { name: "Users", path: "/management/users", icon: ICONS.users }
       );
-    } else if (companyType === 'RETAILER' && role === 'editor') {
+    } else if (companyType === 'MANUFACTURER' || companyType === 'WHOLESALER' || companyType === 'DISTRIBUTOR' || companyType === 'DEALER') {
+      // W-Admin / D-Admin / M-Admin sees Users (own company only); Editors do not
+      if (role === 'admin') {
+        baseItems.push({ name: "Users", path: "/management/users", icon: ICONS.users });
+      }
       baseItems.push(
-        { name: "Product", path: "/management/products", icon: ICONS.product },
+        { name: "Products", path: "/management/products", icon: ICONS.product },
+        { name: "My Orders", path: "/management/BuyerBids", icon: ICONS.buyerBids },
         { name: "Add Order", path: "/management/orders/add", icon: ICONS.addOrder },
         { name: "Track Order", path: "/management/orders/track", icon: ICONS.trackOrder },
-        { name: "Buyer Bids", path: "/management/BuyerBids", icon: ICONS.buyerBids }
+        { name: "Sales Board", path: "/management/SalesBoard", icon: ICONS.salesBoard },
+        { name: "Quotations", path: "/management/quotations", icon: ICONS.quotations },
+        { name: "Buyers Request", path: "/management/buyers-requests", icon: ICONS.buyerBids }
+      );
+    } else if (companyType === 'RETAILER') {
+      // R-Admin sees Users (own company only); Editors do not
+      if (role === 'admin') {
+        baseItems.push({ name: "Users", path: "/management/users", icon: ICONS.users });
+      }
+      baseItems.push(
+        { name: "Products", path: "/management/products", icon: ICONS.product },
+        { name: "My Orders", path: "/management/BuyerBids", icon: ICONS.buyerBids },
+        { name: "Add Order", path: "/management/orders/add", icon: ICONS.addOrder },
+        { name: "Track Order", path: "/management/orders/track", icon: ICONS.trackOrder }
       );
     }
 
-    const showFeedback = companyType === 'ADMIN' || companyType === 'MANUFACTURER' || companyType === 'WHOLESALER';
+    const showFeedback = companyType === 'ADMIN' || companyType === 'MANUFACTURER' || companyType === 'WHOLESALER' || companyType === 'DISTRIBUTOR' || companyType === 'DEALER';
     this.othersItems = [
       {
         name: "Authentication",
@@ -246,10 +234,31 @@ export class AppSidebarComponent {
     this.subscription.unsubscribe();
   }
 
-  isActive(path?: string): boolean {
+  isActive(path?: string, queryParams?: { [key: string]: any }): boolean {
     if (!path) return false;
-    if (path === '/') return this.router.url === '/' || this.router.url === '/dashboard';
-    return this.router.url === path || this.router.url.startsWith(path + '/') || this.router.url.startsWith(path + '?');
+    const urlTree = this.router.parseUrl(this.router.url);
+    const currentPath = '/' + (urlTree.root.children['primary']?.segments.map(s => s.path).join('/') || '');
+
+    if (path === '/') {
+      return currentPath === '/' || currentPath === '/dashboard';
+    }
+
+    const pathMatches = currentPath === path || currentPath.startsWith(path + '/');
+    if (!pathMatches) return false;
+
+    // If the nav item specifies queryParams (e.g. catalogId), require exact match
+    if (queryParams && Object.keys(queryParams).length > 0) {
+      return Object.keys(queryParams).every(
+        key => String(urlTree.queryParams[key] ?? '') === String(queryParams[key] ?? '')
+      );
+    }
+
+    // If the nav item has no queryParams, don't highlight it when another sibling with queryParams is active
+    if (path === '/management/static-values' && urlTree.queryParams['catalogId']) {
+      return false;
+    }
+
+    return true;
   }
 
   toggleSubmenu(name: string): void {

@@ -33,7 +33,7 @@ export class AppHeaderComponent {
     this.isMobileOpen$ = this.sidebarService.isMobileOpen$;
     const authData = this.authService.getUserRoleAndCompanyType();
     this.debugCompanyType = authData.companyType || 'N/A';
-    this.debugRole = authData.role || 'N/A';
+    this.debugRole = this.authService.getRoleDisplayLabel();
   }
 
   handleToggle() {

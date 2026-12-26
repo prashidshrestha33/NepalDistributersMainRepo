@@ -85,6 +85,7 @@ namespace Marketplace.Api.Controllers
              if (item == null || string.IsNullOrWhiteSpace(item.StaticValueKey))
                 return BadRequest("Invalid data.");
             StaticValue req = _moduleToCommon.Map<StaticValue>(item);
+            req.ApproveFg = string.IsNullOrWhiteSpace(item.ApproveFg) ? "N" : item.ApproveFg;
             var success = await _repo.CreateAsync(req);
             if (success)
                 return CreatedAtAction(nameof(GetStaticValue), new { key = item.StaticValueKey }, item);
@@ -181,6 +182,7 @@ namespace Marketplace.Api.Controllers
             if (item == null || item.StaticValueKey != item.StaticValueKey)
                 return BadRequest("Key mismatch or invalid data.");
             StaticValue req = _moduleToCommon.Map<StaticValue>(item);
+            req.ApproveFg = item.ApproveFg;
             var success = await _repo.UpdateAsync(req);
             if (success) return NoContent();
             return NotFound();

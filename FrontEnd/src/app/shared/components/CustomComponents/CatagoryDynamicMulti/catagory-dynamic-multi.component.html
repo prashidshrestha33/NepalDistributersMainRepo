@@ -1,0 +1,89 @@
+<div class="space-y-4">
+  <div *ngIf="loading" class="flex items-center gap-2 text-xs font-medium text-slate-500 py-2">
+    <span class="h-4 w-4 border-2 border-brand-600 border-t-transparent rounded-full animate-spin"></span>
+    <span>Loading categories...</span>
+  </div>
+
+  <div *ngIf="error" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+    {{ error }}
+  </div>
+
+  <div *ngIf="!loading && !error" class="space-y-3">
+    <div *ngFor="let lvl of levels; let i = index" class="space-y-1.5">
+      <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+        {{ i === 0 ? 'Main Categories' : 'Sub Categories (Level ' + (i + 1) + ')' }}
+      </label>
+
+      <!-- Root level (no groupBy needed) -->
+      <ng-select
+        *ngIf="i === 0"
+        class="w-full Selectorcustom multi-cat-select"
+        [items]="lvl.options"
+        bindLabel="name"
+        bindValue="id"
+        [multiple]="true"
+        [closeOnSelect]="false"
+        [searchable]="true"
+        placeholder="Select one or more categories..."
+        [ngModel]="selectedByLevel[i]"
+        (ngModelChange)="onLevelSelectionChange(i, $event)"
+        [ngModelOptions]="{ standalone: true }">
+        <ng-template ng-label-tmp let-item="item" let-clear="clear">
+          <span class="inline-flex items-center gap-1 rounded-md bg-teal-100 text-teal-900 px-2 py-0.5 text-xs font-semibold mr-1">
+            <span>{{ item.name }}</span>
+            <button type="button" (click)="clear(item)" class="text-teal-700 hover:text-rose-600 font-bold ml-0.5">×</button>
+          </span>
+        </ng-template>
+        <ng-template ng-option-tmp let-item="item" let-item$="item$">
+          <div class="flex items-center justify-between w-full py-1 px-2 rounded-md transition-colors"
+            [ngClass]="{
+              'bg-teal-50 text-teal-900 font-semibold border border-teal-200': item$.selected || isPreviouslySaved(item.id)
+            }">
+            <span>{{ item.name }}</span>
+            <span *ngIf="item$.selected" class="text-[10px] font-bold uppercase tracking-wider text-teal-700">Selected</span>
+            <span *ngIf="!item$.selected && isPreviouslySaved(item.id)" class="text-[10px] font-bold uppercase tracking-wider text-amber-600">Saved</span>
+          </div>
+        </ng-template>
+      </ng-select>
+
+      <!-- Sub levels: grouped by parentName so parent appears as header and children indented underneath -->
+      <ng-select
+        *ngIf="i > 0"
+        class="w-full Selectorcustom multi-cat-select"
+        [items]="lvl.options"
+        bindLabel="name"
+        bindValue="id"
+        groupBy="parentName"
+        [multiple]="true"
+        [closeOnSelect]="false"
+        [searchable]="true"
+        placeholder="Select sub-categories..."
+        [ngModel]="selectedByLevel[i]"
+        (ngModelChange)="onLevelSelectionChange(i, $event)"
+        [ngModelOptions]="{ standalone: true }">
+        <ng-template ng-optgroup-tmp let-item="item">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-white bg-slate-900 px-3.5 py-2 rounded-lg">
+            {{ item.parentName }}
+          </div>
+        </ng-template>
+        <ng-template ng-label-tmp let-item="item" let-clear="clear">
+          <span class="inline-flex items-center gap-1 rounded-md bg-teal-100 text-teal-900 px-2 py-0.5 text-xs font-semibold mr-1">
+            <span class="text-[10px] text-teal-700">{{ item.parentName }} ›</span>
+            <span>{{ item.name }}</span>
+            <button type="button" (click)="clear(item)" class="text-teal-700 hover:text-rose-600 font-bold ml-0.5">×</button>
+          </span>
+        </ng-template>
+        <ng-template ng-option-tmp let-item="item" let-item$="item$">
+          <div class="flex items-center justify-between w-full py-1 pl-5 pr-2 rounded-md transition-colors"
+            [ngClass]="{
+              'bg-teal-50 text-teal-900 font-semibold border border-teal-200': item$.selected || isPreviouslySaved(item.id)
+            }">
+            <span>{{ item.name }}</span>
+            <span *ngIf="item$.selected" class="text-[10px] font-bold uppercase tracking-wider text-teal-700">Selected</span>
+            <span *ngIf="!item$.selected && isPreviouslySaved(item.id)" class="text-[10px] font-bold uppercase tracking-wider text-amber-600">Saved</span>
+          </div>
+        </ng-template>
+      </ng-select>
+    </div>
+  </div>
+</div>

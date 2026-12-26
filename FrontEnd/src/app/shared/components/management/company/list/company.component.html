@@ -2,30 +2,48 @@
   <!-- Header -->
   <div class="saas-page-header">
     <div>
-      <h1 class="saas-title">Partner Companies</h1>
-      <p class="saas-subtitle">Review registrations, assign tiers, and manage partner workspaces.</p>
+      <h1 class="saas-title">Company</h1>
+      <p class="saas-subtitle">Review registrations, inspect documents, manage users, and assign categories.</p>
     </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="inline-flex items-center gap-1.5 rounded-full bg-white border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-theme-xs">
-        Total: <strong class="tabular-nums">{{ company.length }}</strong>
-      </span>
-      <span class="inline-flex items-center gap-1.5 rounded-full bg-brand-50 border border-brand-100 px-3 py-1.5 text-xs font-semibold text-brand-700">
-        Showing: <strong class="tabular-nums">{{ filteredCompany.length }}</strong>
-      </span>
-    </div>
+    <button *ngIf="isAdmin" type="button" (click)="openAddCompanyModal()" class="saas-btn-primary text-white">
+      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+      </svg>
+      <span>Add Company</span>
+    </button>
   </div>
 
   <!-- Toolbar -->
   <div class="saas-toolbar">
-    <div class="relative flex-1 min-w-[220px]">
-      <svg class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+    <div class="relative flex-1 min-w-[240px]">
+      <svg class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
         <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m2.1-5.4a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0z" />
       </svg>
-      <input type="text" placeholder="Search companies by name, contact, or phone..."
-        [(ngModel)]="searchTerm" (keyup)="onSearch()" class="saas-input pl-10" />
+      <input type="text" [(ngModel)]="searchTerm" (keyup)="onSearch()"
+        placeholder="Search by company name, contact person, or phone..."
+        class="saas-input pl-10" />
     </div>
-    <button type="button" (click)="onSort('name')" class="saas-btn-secondary h-10 text-xs">Sort Name</button>
-    <button type="button" (click)="onSort('companyType')" class="saas-btn-secondary h-10 text-xs">Sort Type</button>
+    <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/80 p-1">
+      <button type="button" (click)="viewMode = 'grid'"
+        class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all"
+        [ngClass]="viewMode === 'grid' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+        </svg>
+        Grid
+      </button>
+      <button type="button" (click)="viewMode = 'list'"
+        class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all"
+        [ngClass]="viewMode === 'list' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'">
+        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+        List
+      </button>
+    </div>
+    <span class="hidden sm:inline-flex items-center rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white tabular-nums">
+      {{ filteredCompany.length }} companies
+    </span>
   </div>
 
   <!-- Error -->
@@ -33,28 +51,18 @@
     {{ error }}
   </div>
 
-  <!-- Modern 3-Column Partner Card Grid -->
-  <div class="relative min-h-[200px]">
+  <!-- Grid -->
+  <div class="relative min-h-[220px]">
     <div *ngIf="loading" class="absolute inset-0 bg-white/75 backdrop-blur-xs z-20 flex flex-col items-center justify-center rounded-2xl">
       <div class="w-8 h-8 border-3 border-brand-600 border-t-transparent rounded-full animate-spin"></div>
-      <span class="mt-3 text-xs font-semibold text-slate-600">Loading partners...</span>
+      <span class="mt-3 text-xs font-semibold text-slate-600">Loading companies...</span>
     </div>
 
-    <div *ngIf="!loading && filteredCompany.length === 0" class="saas-card py-16 text-center">
-      <p class="text-sm font-bold text-slate-700">No companies found</p>
-      <p class="text-xs text-slate-400 mt-1">Try adjusting your search query.</p>
-    </div>
-
-    <div *ngIf="filteredCompany.length > 0" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-      <div *ngFor="let Company of filteredCompany | slice: (currentPage - 1) * itemsPerPage : currentPage * itemsPerPage"
-        class="saas-card saas-card-hover overflow-hidden flex flex-col border-t-4"
-        [ngClass]="{
-          'border-t-emerald-500': Company.approveFg?.toUpperCase() === 'Y',
-          'border-t-rose-500': Company.approveFg?.toUpperCase() === 'N',
-          'border-t-amber-400': !Company.approveFg
-        }">
-        <div class="p-5 flex-1 flex flex-col">
-          <!-- Top: Avatar + Name + Status -->
+    <div *ngIf="viewMode === 'grid'" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div *ngFor="let Company of filteredCompany | slice:(currentPage-1)*itemsPerPage:currentPage*itemsPerPage"
+        class="saas-card saas-card-hover p-5 flex flex-col justify-between">
+        <div>
+          <!-- Top Row -->
           <div class="flex items-start justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
               <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-800 to-brand-700 text-white font-display font-extrabold text-base shadow-sm">
@@ -68,10 +76,10 @@
             <span class="shrink-0"
               [ngClass]="{
                 'saas-badge-success': Company.approveFg?.toUpperCase() === 'Y',
-                'saas-badge-danger': Company.approveFg?.toUpperCase() === 'N',
+                'saas-badge-danger': Company.approveFg?.toUpperCase() === 'N' || Company.approveFg?.toUpperCase() === 'S',
                 'saas-badge-warning': !Company.approveFg
               }">
-              {{ Company.approveFg?.toUpperCase() === 'Y' ? 'Approved' : Company.approveFg?.toUpperCase() === 'N' ? 'Rejected' : 'Pending' }}
+              {{ Company.approveFg?.toUpperCase() === 'Y' ? 'Approved' : Company.approveFg?.toUpperCase() === 'S' ? 'Suspended' : Company.approveFg?.toUpperCase() === 'N' ? 'Rejected' : 'Pending' }}
             </span>
           </div>
 
@@ -81,19 +89,25 @@
               <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Type</p>
               <p class="text-xs font-bold text-slate-800 mt-0.5 uppercase">{{ Company.companyType || '—' }}</p>
             </div>
-            <div class="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2">
-              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Credits / Tier</p>
-              <p class="text-xs font-bold text-slate-900 mt-0.5 tabular-nums">
-                {{ Company.credits }}
-                <span class="text-[10px] font-bold ml-1"
-                  [ngClass]="{
-                    'text-brand-600': (Company.credits ?? 0) <= 3,
-                    'text-slate-500': (Company.credits ?? 0) > 3 && (Company.credits ?? 0) <= 4,
-                    'text-amber-600': (Company.credits ?? 0) > 4
-                  }">
-                  {{ (Company.credits ?? 0) <= 3 ? 'BASIC' : (Company.credits ?? 0) <= 4 ? 'SILVER' : 'GOLD' }}
-                </span>
-              </p>
+            <div class="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2 flex items-center justify-between gap-2">
+              <div>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Credits / Tier</p>
+                <p class="text-xs font-bold text-slate-900 mt-0.5 tabular-nums">
+                  {{ Company.credits }}
+                  <span class="text-[10px] font-bold ml-1"
+                    [ngClass]="{
+                      'text-brand-600': (Company.credits ?? 0) <= 3,
+                      'text-slate-500': (Company.credits ?? 0) > 3 && (Company.credits ?? 0) <= 4,
+                      'text-amber-600': (Company.credits ?? 0) > 4
+                    }">
+                    {{ (Company.credits ?? 0) <= 3 ? 'BASIC' : (Company.credits ?? 0) <= 4 ? 'SILVER' : 'GOLD' }}
+                  </span>
+                </p>
+              </div>
+              <button *ngIf="isAdmin" type="button" (click)="openAddCreditModal(Company)" title="Add Credit"
+                class="rounded-lg bg-teal-50 text-teal-700 hover:bg-teal-100 px-2 py-1 text-[10px] font-bold transition-colors shrink-0">
+                + Credit
+              </button>
             </div>
           </div>
 
@@ -103,9 +117,22 @@
               {{ Company.approveTs ? (Company.approveTs | date:'MMM dd, yyyy') : 'Awaiting approval' }}
             </span>
             <div class="flex items-center gap-1">
-              <button *ngIf="isAdmin" (click)="openApproveModal(Company.id!)" title="Review / Approve"
+              <button *ngIf="isAdmin && Company.approveFg?.toUpperCase() !== 'Y'" (click)="openApproveModal(Company.id!)" title="Review / Approve"
                 class="saas-icon-btn bg-emerald-50 text-emerald-600 hover:bg-emerald-100">
                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+              </button>
+              <button *ngIf="isAdmin && Company.approveFg?.toUpperCase() === 'Y'" (click)="openCategoryAssignModal(Company.id!, Company.name || '')" title="Assign Categories"
+                class="saas-icon-btn bg-teal-50 text-teal-600 hover:bg-teal-100">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" /></svg>
+              </button>
+              <button *ngIf="isAdmin && Company.approveFg?.toUpperCase() === 'Y' && Company.companyType?.toUpperCase() !== 'ADMIN' && Company.companyType?.toUpperCase() !== 'RETAILER'"
+                (click)="openOrderAccessModal(Company)" title="Order Hierarchy / Access Config"
+                class="saas-icon-btn bg-purple-50 text-purple-600 hover:bg-purple-100">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg>
+              </button>
+              <button *ngIf="isAdmin && Company.approveFg?.toUpperCase() === 'Y' && Company.companyType?.toUpperCase() !== 'ADMIN'" (click)="openSuspendModal(Company.id!, Company.name || '')" title="Suspend Company"
+                class="saas-icon-btn bg-rose-50 text-rose-600 hover:bg-rose-100">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" /></svg>
               </button>
               <button (click)="openCompanyProfile(Company.id!)" title="View Profile"
                 class="saas-icon-btn bg-slate-100 text-slate-600 hover:bg-brand-50 hover:text-brand-600">
@@ -115,6 +142,10 @@
                 class="saas-icon-btn bg-sky-50 text-sky-600 hover:bg-sky-100">
                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857" /></svg>
               </button>
+              <button (click)="openAddUserModal(Company.id!, Company.name || '')" title="Add User"
+                class="saas-icon-btn bg-indigo-50 text-indigo-600 hover:bg-indigo-100">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" /></svg>
+              </button>
               <button (click)="openRegisterUser(Company.id!)" title="Invite User"
                 class="saas-icon-btn bg-amber-50 text-amber-600 hover:bg-amber-100">
                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
@@ -122,6 +153,111 @@
             </div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- List / Table View -->
+    <div *ngIf="viewMode === 'list'" class="saas-table-card">
+      <div class="overflow-x-auto">
+        <table class="saas-table">
+          <thead>
+            <tr>
+              <th>Company</th>
+              <th>Type</th>
+              <th>Credits / Tier</th>
+              <th>Status</th>
+              <th>Date</th>
+              <th class="text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngIf="filteredCompany.length === 0">
+              <td colspan="6" class="py-14 text-center text-sm text-slate-500">No companies found.</td>
+            </tr>
+            <tr *ngFor="let Company of filteredCompany | slice:(currentPage-1)*itemsPerPage:currentPage*itemsPerPage">
+              <td>
+                <div class="flex items-center gap-3">
+                  <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-800 to-brand-700 text-white font-display font-bold text-xs">
+                    {{ Company.name?.charAt(0) | uppercase }}
+                  </div>
+                  <div class="min-w-0">
+                    <p class="font-display font-bold text-slate-900 truncate">{{ Company.name }}</p>
+                    <p class="text-xs text-slate-500 truncate">{{ Company.contactPerson || 'No contact listed' }}</p>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span class="text-xs font-bold uppercase text-slate-700">{{ Company.companyType || '—' }}</span>
+              </td>
+              <td>
+                <div class="inline-flex items-center gap-2">
+                  <span class="font-bold text-slate-900 tabular-nums">{{ Company.credits }}</span>
+                  <span class="text-[10px] font-bold"
+                    [ngClass]="{
+                      'text-brand-600': (Company.credits ?? 0) <= 3,
+                      'text-slate-500': (Company.credits ?? 0) > 3 && (Company.credits ?? 0) <= 4,
+                      'text-amber-600': (Company.credits ?? 0) > 4
+                    }">
+                    {{ (Company.credits ?? 0) <= 3 ? 'BASIC' : (Company.credits ?? 0) <= 4 ? 'SILVER' : 'GOLD' }}
+                  </span>
+                  <button *ngIf="isAdmin" type="button" (click)="openAddCreditModal(Company)" title="Add Credit"
+                    class="rounded-md bg-teal-50 text-teal-700 hover:bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold">
+                    + Credit
+                  </button>
+                </div>
+              </td>
+              <td>
+                <span [ngClass]="{
+                    'saas-badge-success': Company.approveFg?.toUpperCase() === 'Y',
+                    'saas-badge-danger': Company.approveFg?.toUpperCase() === 'N' || Company.approveFg?.toUpperCase() === 'S',
+                    'saas-badge-warning': !Company.approveFg
+                  }">
+                  {{ Company.approveFg?.toUpperCase() === 'Y' ? 'Approved' : Company.approveFg?.toUpperCase() === 'S' ? 'Suspended' : Company.approveFg?.toUpperCase() === 'N' ? 'Rejected' : 'Pending' }}
+                </span>
+              </td>
+              <td class="text-xs text-slate-500">
+                {{ Company.approveTs ? (Company.approveTs | date:'MMM dd, yyyy') : 'Awaiting approval' }}
+              </td>
+              <td class="text-right">
+                <div class="inline-flex items-center justify-end gap-1">
+                  <button *ngIf="isAdmin && Company.approveFg?.toUpperCase() !== 'Y'" (click)="openApproveModal(Company.id!)" title="Review / Approve"
+                    class="saas-icon-btn bg-emerald-50 text-emerald-600 hover:bg-emerald-100">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                  </button>
+                  <button *ngIf="isAdmin && Company.approveFg?.toUpperCase() === 'Y'" (click)="openCategoryAssignModal(Company.id!, Company.name || '')" title="Assign Categories"
+                    class="saas-icon-btn bg-teal-50 text-teal-600 hover:bg-teal-100">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" /></svg>
+                  </button>
+                  <button *ngIf="isAdmin && Company.approveFg?.toUpperCase() === 'Y' && Company.companyType?.toUpperCase() !== 'ADMIN' && Company.companyType?.toUpperCase() !== 'RETAILER'"
+                    (click)="openOrderAccessModal(Company)" title="Order Hierarchy / Access Config"
+                    class="saas-icon-btn bg-purple-50 text-purple-600 hover:bg-purple-100">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg>
+                  </button>
+                  <button *ngIf="isAdmin && Company.approveFg?.toUpperCase() === 'Y' && Company.companyType?.toUpperCase() !== 'ADMIN'" (click)="openSuspendModal(Company.id!, Company.name || '')" title="Suspend Company"
+                    class="saas-icon-btn bg-rose-50 text-rose-600 hover:bg-rose-100">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" /></svg>
+                  </button>
+                  <button (click)="openCompanyProfile(Company.id!)" title="View Profile"
+                    class="saas-icon-btn bg-slate-100 text-slate-600 hover:bg-brand-50 hover:text-brand-600">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                  </button>
+                  <button (click)="openUsersList(Company.id!)" title="Users List"
+                    class="saas-icon-btn bg-sky-50 text-sky-600 hover:bg-sky-100">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857" /></svg>
+                  </button>
+                  <button (click)="openAddUserModal(Company.id!, Company.name || '')" title="Add User"
+                    class="saas-icon-btn bg-indigo-50 text-indigo-600 hover:bg-indigo-100">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" /></svg>
+                  </button>
+                  <button (click)="openRegisterUser(Company.id!)" title="Invite User"
+                    class="saas-icon-btn bg-amber-50 text-amber-600 hover:bg-amber-100">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>
@@ -203,36 +339,194 @@
     </div>
   </div>
 
-  <!-- Approve / Reject Step Modal -->
+  <!-- Reject Reason Step Modal -->
   <div *ngIf="showApproveModal1" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-theme-lg w-full max-w-2xl p-6 custompopupmodel1">
       <div class="flex items-center justify-between mb-5">
-        <h2 class="font-display text-lg font-bold" [ngClass]="isreject ? 'text-rose-700' : 'text-slate-900'">
-          {{ isreject ? 'Reject Company' : 'Approve Company' }}
+        <h2 class="font-display text-lg font-bold text-rose-700">
+          Reject Company
         </h2>
         <button (click)="closeApproveModal()" class="saas-icon-btn">
           <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
       </div>
       <div class="mb-6">
-        <div class="w-full" *ngIf="!isreject">
-          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Assign Categories</label>
-          <ng-select [items]="nestedCategories" bindLabel="name" bindValue="id" [multiple]="true"
-            [closeOnSelect]="false" [searchable]="true" placeholder="Select categories"
-            [(ngModel)]="selectedCategoryIds" (change)="onCategoryChange()" class="w-full Selectorcustom">
-            <ng-template ng-label-tmp let-item="item"><span [style.paddingLeft.px]="(item.depth || 0) * 10">{{ item.name }}</span></ng-template>
-            <ng-template ng-option-tmp let-item="item"><span [style.paddingLeft.px]="(item.depth || 0) * 20">{{ item.name }}</span></ng-template>
-          </ng-select>
-        </div>
-        <div class="w-full" *ngIf="isreject">
+        <div class="w-full">
           <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Reject Reason</label>
           <textarea [(ngModel)]="rejectReason" name="rejectReason" rows="3" placeholder="Enter rejection reason..." class="saas-input h-auto py-3 resize-none"></textarea>
         </div>
       </div>
       <div class="flex justify-end gap-2.5">
         <button (click)="closeApproveModal()" class="saas-btn-secondary">Cancel</button>
-        <button (click)="confirmApprove()" class="saas-btn text-white" [ngClass]="isreject ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'">
-          {{ isreject ? 'Confirm Reject' : 'Confirm Approve' }}
+        <button (click)="confirmApprove()" class="saas-btn text-white bg-rose-600 hover:bg-rose-700">
+          Confirm Reject
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Category Assign Modal (Dynamic Dropdown as in Product Add, Pre-highlights Already Assigned Categories) -->
+  <div *ngIf="showCategoryAssignModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-theme-lg w-full max-w-2xl p-6 custompopupmodel1">
+      <div class="flex items-center justify-between mb-5">
+        <div>
+          <h2 class="font-display text-lg font-bold text-slate-900">Assign Categories</h2>
+          <p *ngIf="categoryAssignCompanyName" class="text-xs text-slate-500 mt-0.5">{{ categoryAssignCompanyName }}</p>
+        </div>
+        <button (click)="closeCategoryAssignModal()" class="saas-icon-btn">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <!-- Multi-Select Dynamic Category Hierarchy (Appends Sub-Levels Grouped by Parent) -->
+      <div class="mb-6">
+        <app-category-dynamic-multi
+          [categoriesTree]="categories"
+          [initialCategoryIds]="initialAssignedCategoryIds"
+          (categoriesChanged)="onMultiCategoriesChanged($event)">
+        </app-category-dynamic-multi>
+      </div>
+
+      <div class="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+        <button (click)="closeCategoryAssignModal()" class="saas-btn-secondary">Cancel</button>
+        <button (click)="saveAssignedCategories()" [disabled]="savingCategories" class="saas-btn-primary text-white">
+          {{ savingCategories ? 'Saving...' : 'Save Categories' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Suspend Company Modal -->
+  <div *ngIf="showSuspendModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-theme-lg w-full max-w-lg p-6">
+      <div class="flex items-center justify-between mb-5">
+        <div>
+          <h2 class="font-display text-lg font-bold text-rose-700">Suspend Company</h2>
+          <p *ngIf="suspendCompanyName" class="text-xs text-slate-500 mt-0.5">{{ suspendCompanyName }}</p>
+        </div>
+        <button (click)="closeSuspendModal()" class="saas-icon-btn">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="space-y-4 mb-6">
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+            Suspension Reason <span class="text-rose-500">*</span>
+          </label>
+          <textarea [(ngModel)]="suspendReason" rows="3" placeholder="Enter reason for suspension..."
+            class="saas-input h-auto py-3 resize-none"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+            Schedule Until (Optional)
+          </label>
+          <input type="datetime-local" [(ngModel)]="suspendUntil" class="saas-input" />
+          <p class="text-[11px] text-slate-400 mt-1">
+            If set, users of this company cannot log in until this date &amp; time. Leave empty for indefinite suspension.
+          </p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2.5">
+        <button (click)="closeSuspendModal()" class="saas-btn-secondary">Cancel</button>
+        <button (click)="confirmSuspend()" [disabled]="suspendingCompany || !suspendReason.trim()"
+          class="saas-btn bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50">
+          {{ suspendingCompany ? 'Suspending...' : 'Confirm Suspend' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Company Modal (2-Step Registration Flow same as Sign-Up) -->
+  <div *ngIf="showAddCompanyModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-theme-lg w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+        <div>
+          <h2 class="font-display text-lg font-bold text-slate-900">
+            {{ addCompanyStep === 1 ? 'Add Company — Step 1 of 2' : 'Add Company — Step 2 of 2 (Admin User)' }}
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">Register a new partner company and its primary admin account.</p>
+        </div>
+        <button type="button" (click)="closeAddCompanyModal()" class="saas-icon-btn" title="Close">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="flex-1 overflow-y-auto saas-scroll px-6 py-2">
+        <app-register-company-form
+          *ngIf="addCompanyStep === 1"
+          [isModal]="true"
+          (stepCompleted)="addCompanyStep = 2"
+          (cancelModal)="closeAddCompanyModal()">
+        </app-register-company-form>
+        <app-signup-form
+          *ngIf="addCompanyStep === 2"
+          [isModal]="true"
+          (backToStep1)="addCompanyStep = 1"
+          (registrationComplete)="onAddCompanyComplete()">
+        </app-signup-form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add User Popup Modal -->
+  <app-user-form
+    *ngIf="showAddUserModal"
+    [isModal]="true"
+    [presetCompanyId]="addUserCompanyId"
+    [presetCompanyName]="addUserCompanyName"
+    (close)="showAddUserModal = false">
+  </app-user-form>
+
+  <!-- Order Access / Hierarchy Override Modal -->
+  <div *ngIf="showOrderAccessModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-theme-lg w-full max-w-md p-6 space-y-5">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 class="font-display text-lg font-bold text-slate-900">Order Access Configuration</h3>
+          <p class="text-xs text-slate-500 mt-0.5">{{ orderAccessCompanyName }} ({{ orderAccessCompanyType }})</p>
+        </div>
+        <button type="button" (click)="closeOrderAccessModal()" class="saas-icon-btn">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">Order Flow Mode</label>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" (click)="orderFlowMode = 'H'"
+            class="rounded-xl border p-3 text-left transition-all"
+            [ngClass]="orderFlowMode === 'H' ? 'border-brand-600 bg-brand-50 text-brand-900' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'">
+            <div class="text-xs font-bold">Hierarchy (H)</div>
+            <div class="text-[11px] opacity-75 mt-0.5">Standard tier flow</div>
+          </button>
+          <button type="button" (click)="orderFlowMode = 'C'"
+            class="rounded-xl border p-3 text-left transition-all"
+            [ngClass]="orderFlowMode === 'C' ? 'border-brand-600 bg-brand-50 text-brand-900' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'">
+            <div class="text-xs font-bold">Custom Override (C)</div>
+            <div class="text-[11px] opacity-75 mt-0.5">Select lower buyer types</div>
+          </button>
+        </div>
+      </div>
+
+      <div *ngIf="orderFlowMode === 'C'" class="space-y-2.5 pt-2 border-t border-slate-100">
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">
+          Can Receive Orders From (Lower Hierarchy Only)
+        </label>
+        <div class="space-y-2">
+          <label *ngFor="let t of availableOrderAccessTypes"
+            class="flex items-center gap-3 rounded-xl border border-slate-200 px-3.5 py-2.5 cursor-pointer hover:bg-slate-50">
+            <input type="checkbox"
+              [checked]="selectedOrderAccessTypes.includes(t)"
+              (change)="toggleOrderAccessType(t, $any($event.target).checked)"
+              class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
+            <span class="text-sm font-semibold text-slate-800">{{ t }}</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
+        <button type="button" (click)="closeOrderAccessModal()" class="saas-btn-secondary">Cancel</button>
+        <button type="button" (click)="saveOrderAccess()" [disabled]="savingOrderAccess" class="saas-btn-primary text-white">
+          {{ savingOrderAccess ? 'Saving...' : 'Save Configuration' }}
         </button>
       </div>
     </div>

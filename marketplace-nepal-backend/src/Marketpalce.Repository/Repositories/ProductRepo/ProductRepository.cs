@@ -78,13 +78,28 @@ namespace Marketpalce.Repository.Repositories.ProductRepo
             return productDictionary.Values;
         }
 
-        public async Task<PagedResult<ProductModel>> GetPaginatedAsync(int pageNumber, int pageSize, int? categoryId = null, long? companyId = null, long? brandId = null, long? manufacturerId = null, string? keyword = null, bool? activeFlag = null, string? createdBy = null)
+        public async Task<PagedResult<ProductModel>> GetPaginatedAsync(int pageNumber, int pageSize, int? categoryId = null, long? companyId = null, long? brandId = null, long? manufacturerId = null, string? keyword = null, bool? activeFlag = null, string? createdBy = null, long? filterByAssignedCompanyId = null)
         {
             var offset = (pageNumber - 1) * pageSize;
             var keywordPattern = string.IsNullOrEmpty(keyword) ? null : $"%{keyword}%";
 
+            var assignedCte = (filterByAssignedCompanyId.HasValue && filterByAssignedCompanyId.Value > 0)
+                ? @"WITH AssignedTree AS (
+                        SELECT c.id FROM dbo.Product_Categories c
+                        INNER JOIN dbo.companies_category_assigned cca ON c.id = cca.category_id
+                        WHERE cca.company_id = @AssignedCompanyId
+                        UNION ALL
+                        SELECT child.id FROM dbo.Product_Categories child
+                        INNER JOIN AssignedTree t ON child.parent_id = t.id
+                    ) "
+                : "";
+
+            var assignedFilter = (filterByAssignedCompanyId.HasValue && filterByAssignedCompanyId.Value > 0)
+                ? " AND Category_Id IN (SELECT id FROM AssignedTree)"
+                : "";
+
             // 1. Get total count
-            var totalCountSql = "SELECT COUNT(*) FROM Products WHERE 1=1";
+            var totalCountSql = assignedCte + "SELECT COUNT(*) FROM Products WHERE 1=1" + assignedFilter;
             if (categoryId.HasValue && categoryId > 0)
             {
                 totalCountSql += " AND Category_Id = @CategoryId";
@@ -113,12 +128,12 @@ namespace Marketpalce.Repository.Repositories.ProductRepo
             {
                 totalCountSql += " AND created_by = @CreatedBy";
             }
-            var totalCount = await _db.ExecuteScalarAsync<int>(totalCountSql, new { CategoryId = categoryId, CompanyId = companyId, BrandId = brandId, ManufacturerId = manufacturerId, Keyword = keywordPattern, ActiveFlag = activeFlag, CreatedBy = createdBy });
+            var totalCount = await _db.ExecuteScalarAsync<int>(totalCountSql, new { CategoryId = categoryId, CompanyId = companyId, BrandId = brandId, ManufacturerId = manufacturerId, Keyword = keywordPattern, ActiveFlag = activeFlag, CreatedBy = createdBy, AssignedCompanyId = filterByAssignedCompanyId });
 
             // 2. Get paginated product IDs
-            var pagedIdsSql = @"
+            var pagedIdsSql = assignedCte + @"
                 SELECT Id FROM Products 
-                WHERE 1=1";
+                WHERE 1=1" + assignedFilter;
             
             if (categoryId.HasValue && categoryId > 0)
             {
@@ -153,7 +168,7 @@ namespace Marketpalce.Repository.Repositories.ProductRepo
                 ORDER BY Created_At DESC 
                 OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY";
 
-            var pagedIds = (await _db.QueryAsync<int>(pagedIdsSql, new { Offset = offset, PageSize = pageSize, CategoryId = categoryId, CompanyId = companyId, BrandId = brandId, ManufacturerId = manufacturerId, Keyword = keywordPattern, ActiveFlag = activeFlag, CreatedBy = createdBy })).ToList();
+            var pagedIds = (await _db.QueryAsync<int>(pagedIdsSql, new { Offset = offset, PageSize = pageSize, CategoryId = categoryId, CompanyId = companyId, BrandId = brandId, ManufacturerId = manufacturerId, Keyword = keywordPattern, ActiveFlag = activeFlag, CreatedBy = createdBy, AssignedCompanyId = filterByAssignedCompanyId })).ToList();
 
             if (!pagedIds.Any())
             {
@@ -215,16 +230,53 @@ namespace Marketpalce.Repository.Repositories.ProductRepo
                 PageSize = pageSize
             };
         }
-        public async Task<List<CategoryDto>> GetAllCategoryAsync()
+        public async Task<List<CategoryDto>> GetAllCategoryAsync(long? companyId = null)
         {
             try
             {
-                const string sql = @"
+                string sql;
+                if (companyId.HasValue && companyId.Value > 0)
+                {
+                    sql = @"
+    WITH AssignedDown AS (
+        SELECT c.id, c.name, c.slug, c.parent_id, c.depth, c.imageUrl, c.ActiveFlag
+        FROM dbo.Product_Categories c
+        INNER JOIN dbo.companies_category_assigned a ON a.category_id = c.id
+        WHERE a.company_id = @CompanyId
+        UNION ALL
+        SELECT child.id, child.name, child.slug, child.parent_id, child.depth, child.imageUrl, child.ActiveFlag
+        FROM dbo.Product_Categories child
+        INNER JOIN AssignedDown d ON child.parent_id = d.id
+    ),
+    AssignedUp AS (
+        SELECT c.id, c.name, c.slug, c.parent_id, c.depth, c.imageUrl, c.ActiveFlag
+        FROM dbo.Product_Categories c
+        INNER JOIN dbo.companies_category_assigned a ON a.category_id = c.id
+        WHERE a.company_id = @CompanyId
+        UNION ALL
+        SELECT parent.id, parent.name, parent.slug, parent.parent_id, parent.depth, parent.imageUrl, parent.ActiveFlag
+        FROM dbo.Product_Categories parent
+        INNER JOIN AssignedUp u ON parent.id = u.parent_id
+    ),
+    VisibleTree AS (
+        SELECT id, name, slug, parent_id, depth, imageUrl, ActiveFlag, 1 AS has_access FROM AssignedDown
+        UNION ALL
+        SELECT id, name, slug, parent_id, depth, imageUrl, ActiveFlag, 0 AS has_access FROM AssignedUp
+    )
+    SELECT id AS Id, name AS Name, slug AS Slug, parent_id AS ParentId, depth AS Depth, imageUrl AS Image, ActiveFlag AS ActiveFlag, CAST(MAX(has_access) AS BIT) AS HasAccess
+    FROM VisibleTree
+    GROUP BY id, name, slug, parent_id, depth, imageUrl, ActiveFlag
+    ORDER BY Depth ASC;";
+                }
+                else
+                {
+                    sql = @"
     SELECT id AS Id, name AS Name, slug AS Slug, parent_id AS ParentId, depth AS Depth, imageUrl as Image, ActiveFlag AS ActiveFlag
     FROM dbo.Product_Categories
     ORDER BY depth ASC";
+                }
 
-                var flatList = (await _db.QueryAsync<CategoryDto>(sql)).ToList();
+                var flatList = (await _db.QueryAsync<CategoryDto>(sql, new { CompanyId = companyId })).ToList();
 
                 var lookup = flatList.ToDictionary(c => c.Id);
 
@@ -272,9 +324,57 @@ namespace Marketpalce.Repository.Repositories.ProductRepo
 
             return result;
         }
-        public async Task<List<CategoryDto>> GetparentChild(int parentid = 0)
+        public async Task<List<CategoryDto>> GetparentChild(int parentid = 0, long? companyId = null)
         {
-            string sql = @"
+            string sql;
+            if (companyId.HasValue && companyId.Value > 0)
+            {
+                var parentCondition = parentid == 0
+                    ? "(parent_id IS NULL OR parent_id = 0)"
+                    : "parent_id = @ParentId";
+
+                sql = $@"
+        WITH AssignedDown AS (
+            SELECT c.id, c.name, c.slug, c.parent_id, c.depth, c.ActiveFlag
+            FROM dbo.Product_Categories c
+            INNER JOIN dbo.companies_category_assigned a ON a.category_id = c.id
+            WHERE a.company_id = @CompanyId
+            UNION ALL
+            SELECT child.id, child.name, child.slug, child.parent_id, child.depth, child.ActiveFlag
+            FROM dbo.Product_Categories child
+            INNER JOIN AssignedDown d ON child.parent_id = d.id
+        ),
+        AssignedUp AS (
+            SELECT c.id, c.name, c.slug, c.parent_id, c.depth, c.ActiveFlag
+            FROM dbo.Product_Categories c
+            INNER JOIN dbo.companies_category_assigned a ON a.category_id = c.id
+            WHERE a.company_id = @CompanyId
+            UNION ALL
+            SELECT parent.id, parent.name, parent.slug, parent.parent_id, parent.depth, parent.ActiveFlag
+            FROM dbo.Product_Categories parent
+            INNER JOIN AssignedUp u ON parent.id = u.parent_id
+        ),
+        VisibleTree AS (
+            SELECT id, name, slug, parent_id, depth, ActiveFlag, 1 AS has_access FROM AssignedDown
+            UNION ALL
+            SELECT id, name, slug, parent_id, depth, ActiveFlag, 0 AS has_access FROM AssignedUp
+        )
+        SELECT
+            id AS Id,
+            name AS Name,
+            slug AS Slug,
+            parent_id AS ParentId,
+            depth AS Depth,
+            ActiveFlag AS ActiveFlag,
+            CAST(MAX(has_access) AS BIT) AS HasAccess
+        FROM VisibleTree
+        WHERE {parentCondition}
+        GROUP BY id, name, slug, parent_id, depth, ActiveFlag
+        ORDER BY depth ASC;";
+            }
+            else
+            {
+                sql = @"
         SELECT
             id AS Id,
             name AS Name,
@@ -282,24 +382,21 @@ namespace Marketpalce.Repository.Repositories.ProductRepo
             parent_id AS ParentId,
             depth AS Depth,
             ActiveFlag AS ActiveFlag
-        FROM [NepalDistributers].[dbo].[Product_Categories] where 1=1";
+        FROM dbo.Product_Categories where 1=1";
 
+                if (parentid == 0)
+                {
+                    sql += " AND depth = 0";
+                }
+                else
+                {
+                    sql += " AND parent_id = @ParentId";
+                }
 
-            if (parentid == 0)
-            {
-                sql += " AND depth = 0";
+                sql += " ORDER BY depth ASC";
             }
-            else
-            {
-                sql += " AND parent_id = @ParentId";
-            }
 
-            sql += " ORDER BY depth ASC"; // make sure parents come first
-
-            // Fetch flat list
-            var rootCategories = new List<CategoryDto>();
-            rootCategories = (await _db.QueryAsync<CategoryDto>(sql, new { ParentId = parentid })).ToList();
-
+            var rootCategories = (await _db.QueryAsync<CategoryDto>(sql, new { ParentId = parentid, CompanyId = companyId })).ToList();
             return rootCategories;
         }
 
@@ -1037,13 +1134,74 @@ namespace Marketpalce.Repository.Repositories.ProductRepo
             parameters.Add("@Keyword", keyword, DbType.String);
             parameters.Add("@CompanyId", companyId, DbType.Int64);
 
-            var result = await _db.QueryAsync<ProductModel>(
+            var spResults = (await _db.QueryAsync<ProductModel>(
                 "dbo.sp_GetProductsByCategoryAndKeyword",
                 parameters,
                 commandType: CommandType.StoredProcedure
-            );
+            )).ToList();
 
-            return result;
+            // Hydrate properly aliased columns (CategoryId, CompanyId, BrandId, Status, Unit) for all SP results
+            // AND include all non-rejected products added by the same company.
+            var spIds = spResults.Select(x => x.Id).Distinct().ToList();
+            if (spIds.Count > 0 || companyId.HasValue)
+            {
+                const string hydrateSql = @"
+                    SELECT
+                        p.id AS Id,
+                        p.sku AS Sku,
+                        p.name AS Name,
+                        p.description AS Description,
+                        p.short_description AS ShortDescription,
+                        p.category_id AS CategoryId,
+                        p.company_id AS CompanyId,
+                        p.rate AS Rate,
+                        p.brand_id AS BrandId,
+                        p.manufacturer_id AS ManufacturerId,
+                        p.hs_code AS HsCode,
+                        p.status AS Status,
+                        p.unit AS Unit,
+                        p.created_by AS CreatedBy,
+                        p.created_at AS CreatedAt,
+                        p.ActiveFlag AS ActiveFlag,
+                        pc.name AS CategoryName,
+                        pc.slug AS CategorySlug
+                    FROM dbo.products p
+                    LEFT JOIN dbo.Product_Categories pc ON p.category_id = pc.id
+                    WHERE (
+                        (@HasIds = 1 AND p.id IN @Ids)
+                        OR (
+                            @CompanyId IS NOT NULL
+                            AND p.company_id = @CompanyId
+                            AND ISNULL(UPPER(p.status), 'PENDING') <> 'REJECTED'
+                            AND (@Keyword IS NULL OR @Keyword = '' OR p.name LIKE '%' + @Keyword + '%' OR p.sku LIKE '%' + @Keyword + '%')
+                        )
+                    )
+                    ORDER BY p.id DESC;";
+
+                var hydrated = await _db.QueryAsync<ProductModel>(hydrateSql, new
+                {
+                    HasIds = spIds.Count > 0 ? 1 : 0,
+                    Ids = spIds.Count > 0 ? spIds : new List<int> { -1 },
+                    CompanyId = companyId,
+                    Keyword = keyword
+                });
+
+                foreach (var item in hydrated)
+                {
+                    var idx = spResults.FindIndex(x => x.Id == item.Id);
+                    if (idx >= 0)
+                    {
+                        item.DefaultImage ??= spResults[idx].DefaultImage;
+                        spResults[idx] = item;
+                    }
+                    else
+                    {
+                        spResults.Insert(0, item);
+                    }
+                }
+            }
+
+            return spResults;
         }
     }
 }

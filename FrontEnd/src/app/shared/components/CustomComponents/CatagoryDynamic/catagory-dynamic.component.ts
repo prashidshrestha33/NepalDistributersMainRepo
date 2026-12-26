@@ -18,6 +18,8 @@ export class CatagoryDynamicComponent implements OnInit, OnChanges {
   @Input() companyId!: number;
   @Input() excludeCategoryIds?: (number | undefined | null)[] = [];
   @Input() initialCategoryId?: number | null;
+  @Input() fallbackCategories?: any[] = [];
+  @Input() highlightCategoryIds?: number[] = [];
 
   // Output
   @Output() categorySelected = new EventEmitter<number>();
@@ -66,10 +68,40 @@ export class CatagoryDynamicComponent implements OnInit, OnChanges {
 
   loadRootCategories() {
     this.loading = true;
+    this.error = null;
     this.companyService.getCategoriesparent(0).subscribe({
       next: (res: any) => {
-        this.categoryLevels = [{ parentId: 0, categories: this.processResponse(res) }];
+        const cats = this.processResponse(res);
+        if (cats.length > 0) {
+          this.categoryLevels = [{ parentId: 0, categories: cats }];
+          this.selectedPath = [null];
+          this.loading = false;
+          this.cdr.detectChanges();
+        } else {
+          this.loadFromTreeFallback();
+        }
+      },
+      error: () => {
+        this.loadFromTreeFallback();
+      }
+    });
+  }
+
+  private loadFromTreeFallback() {
+    if (this.fallbackCategories && this.fallbackCategories.length > 0) {
+      this.categoryLevels = [{ parentId: 0, categories: this.filterCategories(this.fallbackCategories) }];
+      this.selectedPath = [null];
+      this.error = null;
+      this.loading = false;
+      this.cdr.detectChanges();
+      return;
+    }
+    this.companyService.getCategories().subscribe({
+      next: (tree: any[]) => {
+        this.fallbackCategories = tree || [];
+        this.categoryLevels = [{ parentId: 0, categories: this.filterCategories(this.fallbackCategories) }];
         this.selectedPath = [null];
+        this.error = null;
         this.loading = false;
         this.cdr.detectChanges();
       },
@@ -157,9 +189,15 @@ export class CatagoryDynamicComponent implements OnInit, OnChanges {
       }
     }
 
-    if (finalSelected != null) {
+    if (finalSelected != null && this.hasCategoryAccess(finalSelected)) {
+      this.accessWarning = null;
       this.categorySelected.emit(finalSelected);
+    } else if (finalSelected != null) {
+      const catName = this.getCategoryNameById(finalSelected) || 'this category';
+      this.accessWarning = `Please select a permitted sub-category under ${catName}.`;
+      this.categorySelected.emit(0);
     } else {
+      this.accessWarning = null;
       this.categorySelected.emit(0);
     }
 
@@ -177,6 +215,17 @@ export class CatagoryDynamicComponent implements OnInit, OnChanges {
 
     if (!selectedId) return;
 
+    // If using fallback tree, check local children first
+    const localNode = this.findInTree(this.fallbackCategories || [], selectedId);
+    if (localNode && localNode.children && localNode.children.length > 0) {
+      const children = this.filterCategories(localNode.children);
+      if (children.length > 0) {
+        this.categoryLevels.push({ parentId: selectedId, categories: children });
+        this.selectedPath.push(null);
+        return;
+      }
+    }
+
     this.companyService.getCategoriesparent(selectedId).subscribe({
       next: (res: any) => {
         const children = this.processResponse(res);
@@ -187,6 +236,33 @@ export class CatagoryDynamicComponent implements OnInit, OnChanges {
       },
       error: () => console.error('Failed to load child categories')
     });
+  }
+
+  accessWarning: string | null = null;
+
+  private hasCategoryAccess(id: number): boolean {
+    for (const lvl of this.categoryLevels) {
+      const found = lvl.categories.find((c: any) => Number(c.id) === Number(id));
+      if (found) {
+        return (found.hasAccess ?? found.HasAccess ?? true) !== false;
+      }
+    }
+    return true;
+  }
+
+  private findInTree(nodes: any[], id: number): any | null {
+    for (const n of nodes) {
+      if (n.id === id) return n;
+      if (n.children && n.children.length > 0) {
+        const found = this.findInTree(n.children, id);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  isCategoryHighlighted(id: number): boolean {
+    return Array.isArray(this.highlightCategoryIds) && this.highlightCategoryIds.includes(Number(id));
   }
 
   getCategoryNameById(id: number | null): string {

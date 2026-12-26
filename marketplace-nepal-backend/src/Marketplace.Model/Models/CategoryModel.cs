@@ -32,6 +32,7 @@ namespace Marketplace.Model.Models
         public short Depth { get; set; }
         public string? Image { get; set; }
         public bool ActiveFlag { get; set; }
+        public bool HasAccess { get; set; } = true;
         public List<CategoryDto> Children { get; set; } = new List<CategoryDto>();
     }
 }

@@ -14,6 +14,7 @@ using System.Security.Claims;
 using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Marketplace.Api.Filters;
+using Marketplace.Api.Services.Order;
 
 namespace Marketplace.Api.Controllers
 {
@@ -24,11 +25,13 @@ namespace Marketplace.Api.Controllers
     {
         private readonly IProductRepository repositorysitory;
         private readonly IDbConnection _db;
+        private readonly IOrderService _orderService;
         private ModuleToCommon moduleToCommon = new ModuleToCommon();
-        public ProductController(IProductRepository repo, IDbConnection db)
+        public ProductController(IProductRepository repo, IDbConnection db, IOrderService orderService)
         {
             repositorysitory = repo;
             _db = db ?? throw new ArgumentNullException(nameof(db));
+            _orderService = orderService ?? throw new ArgumentNullException(nameof(orderService));
         }
         [HttpPost("Review")]
         public async Task<IActionResult> AddReview([FromBody] ProductReview review)
@@ -44,7 +47,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpGet]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> Get(
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 10,
@@ -64,12 +67,12 @@ namespace Marketplace.Api.Controllers
                            ?? User.FindFirstValue("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress");
             }
 
-            var result = await repositorysitory.GetPaginatedAsync(page, pageSize, categoryId, companyId, brandId, manufacturerId, keyword, activeFlag, userEmail);
+            var result = await repositorysitory.GetPaginatedAsync(page, pageSize, categoryId, companyId, brandId, manufacturerId, keyword, activeFlag, userEmail, GetNonAdminCompanyId());
             return Ok(ApiResponse<Marketplace.Model.Models.PagedResult<ProductModel>>.Ok(result));
         }
 
         [HttpGet("stats")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> GetDashboardStats([FromQuery] bool myProducts = false, [FromQuery] long? companyId = null)
         {
             try
@@ -161,13 +164,29 @@ namespace Marketplace.Api.Controllers
             }
         }
 
+        private long? GetNonAdminCompanyId()
+        {
+            var isSuperAdmin = User.HasClaim(c =>
+                c.Type == ClaimTypes.Role &&
+                (c.Value.Equals("admin_ADMIN", StringComparison.OrdinalIgnoreCase) ||
+                 c.Value.Equals("sadmin", StringComparison.OrdinalIgnoreCase) ||
+                 c.Value.EndsWith("_ADMIN", StringComparison.OrdinalIgnoreCase)));
+
+            if (isSuperAdmin) return null;
+
+            var companyIdClaim = User.FindFirst("company_id")?.Value;
+            return long.TryParse(companyIdClaim, out var cid) && cid > 0 ? cid : null;
+        }
+
         [HttpGet("Categories")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
-        public async Task<ActionResult<IEnumerable<CategoryDto>>> GetAllCategory() => Ok(await repositorysitory.GetAllCategoryAsync());
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        public async Task<ActionResult<IEnumerable<CategoryDto>>> GetAllCategory()
+            => Ok(await repositorysitory.GetAllCategoryAsync(GetNonAdminCompanyId()));
 
         [HttpGet("GetAllCategorybyparentid")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
-        public async Task<ActionResult<IEnumerable<CategoryDto>>> GetAllCategorybyparentid([FromQuery] int parentId) => Ok(await repositorysitory.GetparentChild( parentId));
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        public async Task<ActionResult<IEnumerable<CategoryDto>>> GetAllCategorybyparentid([FromQuery] int parentId)
+            => Ok(await repositorysitory.GetparentChild(parentId, GetNonAdminCompanyId()));
         
         [HttpPost("AddCatagory")]
         [AuthorizeRoles(CompanyTypes = "ADMIN", Roles = "admin")]
@@ -278,15 +297,21 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpGet("tree")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> CatagoryTree()
         {
+            var nonAdminCompanyId = GetNonAdminCompanyId();
+            if (nonAdminCompanyId.HasValue)
+            {
+                var cats = await repositorysitory.GetAllCategoryAsync(nonAdminCompanyId);
+                return Ok(ApiResponse<List<CategoryDto>>.Ok(cats));
+            }
             var json = await repositorysitory.GetCatagoryTreeJsonAsync();
             return Content(json, "application/json");
         }
 
         [HttpGet("children")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> CatagoryChildren([FromQuery] long? parentId)
         {
             var list = await repositorysitory.GetCatagoryChildrenAsync(parentId);
@@ -294,7 +319,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpGet("{id:long}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> GetCatagoryById(long id)
         {
             var item = await repositorysitory.GetCatagoryByIdAsync(id);
@@ -303,7 +328,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpGet("Update/{id:int}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> GetProductById(int id)
         {
             var item = await repositorysitory.GetByIdAsync(id);
@@ -312,7 +337,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpGet("GetCatagory/{id}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<ActionResult<ProductModel>> GetCatagory(int id)
         {
             var prod = await repositorysitory.GetByIdAsync(id);
@@ -321,7 +346,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpPost("AddProduct")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> AddProducts([FromForm] ProductModels dto)
         {
             var companyIdClaim = User.FindFirst("company_id");
@@ -329,8 +354,9 @@ namespace Marketplace.Api.Controllers
                 return Unauthorized();
 
             int companyId = int.Parse(companyIdClaim.Value);
-            string userEmail = User?.Claims
-                .FirstOrDefault(c => c.Type == ClaimTypes.Email)?.Value;
+            string? userEmail = User.FindFirstValue(ClaimTypes.Email)
+                             ?? User.FindFirstValue("email")
+                             ?? User.FindFirstValue("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress");
 
             // 🔹 Create product first
             ProductModel product = new ProductModel
@@ -397,7 +423,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpPost("{id}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
         public async Task<IActionResult> UpdateProduct(int id, [FromForm] ProductModels dto)
         {
             var product = await repositorysitory.GetByIdAsync(id);
@@ -474,7 +500,7 @@ namespace Marketplace.Api.Controllers
             return Ok(product);
         }
         [HttpDelete("{id}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
         public async Task<IActionResult> Delete(int id)
         {
             var deleted = await repositorysitory.DeleteAsync(id);
@@ -555,6 +581,46 @@ namespace Marketplace.Api.Controllers
 
                 tx.Commit();
 
+                // If product was approved, release any pending orders waiting on this product
+                // once all products in those orders are approved
+                if (request.Action == "Approved")
+                {
+                    try
+                    {
+                        const string releaseSql = @"
+                            SELECT DISTINCT o.id AS OrderId, o.order_number AS OrderNumber
+                            FROM dbo.orders o
+                            JOIN dbo.order_items oi ON o.id = oi.order_id
+                            WHERE oi.product_id = @ProductId
+                              AND LOWER(ISNULL(o.status, '')) = 'pending'
+                              AND NOT EXISTS (
+                                  SELECT 1
+                                  FROM dbo.order_items oi2
+                                  JOIN dbo.products p2 ON oi2.product_id = p2.id
+                                  WHERE oi2.order_id = o.id
+                                    AND UPPER(ISNULL(p2.status, 'PENDING')) <> 'APPROVED'
+                              );";
+
+                        var ordersToRelease = (await _db.QueryAsync<(long OrderId, string OrderNumber)>(
+                            releaseSql,
+                            new { ProductId = id }
+                        )).ToList();
+
+                        foreach (var ord in ordersToRelease)
+                        {
+                            await _db.ExecuteAsync(
+                                "UPDATE dbo.orders SET status = 'processing' WHERE id = @OrderId;",
+                                new { ord.OrderId }
+                            );
+                            await _orderService.SendFcmNotificationsForOrderAsync(ord.OrderId, ord.OrderNumber ?? ord.OrderId.ToString());
+                        }
+                    }
+                    catch
+                    {
+                        // Do not fail product approval if notification/release encounters a transient issue
+                    }
+                }
+
                 return Ok(new
                 {
                     productId = id,
@@ -572,7 +638,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpGet("search")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> SearchProducts([FromQuery] string? categoryIds,[FromQuery] string? keyword)
         {
             var companyIdClaim = HttpContext.User.GetClaimValue("company_id");
@@ -584,10 +650,14 @@ namespace Marketplace.Api.Controllers
 
             var data = await repositorysitory.SearchProductsAsync(categoryIds, keyword, companyId);
 
-            // Filter data: only return approved products OR products belonging to the same company
-            var filteredData = data.Where(p => 
+            // Filter data: return approved products OR non-rejected products added by the same company
+            var filteredData = data.Where(p =>
                 (p.Status != null && p.Status.Equals("Approved", StringComparison.OrdinalIgnoreCase)) ||
-                (companyId.HasValue && p.CompanyId == companyId)
+                (
+                    companyId.HasValue &&
+                    p.CompanyId == companyId &&
+                    !string.Equals(p.Status, "Rejected", StringComparison.OrdinalIgnoreCase)
+                )
             ).ToList();
 
             return Ok(new

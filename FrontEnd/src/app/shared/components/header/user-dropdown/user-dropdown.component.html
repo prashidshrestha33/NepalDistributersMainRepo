@@ -17,7 +17,7 @@
   <app-dropdown
     [isOpen]="isOpen"
     (close)="closeDropdown()"
-    className="absolute right-0 mt-2.5 flex w-[264px] flex-col rounded-2xl border border-slate-200 bg-white p-2 shadow-theme-lg z-50">
+    className="absolute right-0 mt-2.5 flex w-[288px] flex-col rounded-2xl border border-slate-200 bg-white p-2 shadow-theme-lg z-50">
     <!-- User Header -->
     <div class="rounded-xl bg-slate-50 px-3 py-2.5 mb-1.5 border border-slate-100">
       <span class="block text-sm font-bold text-slate-900 truncate">{{ userName }}</span>
@@ -25,19 +25,24 @@
     </div>
 
     <ul class="flex flex-col gap-0.5 pb-1.5 border-b border-slate-100">
-      <li *ngIf="companyType === 'ADMIN' && role === 'admin'">
-        <app-dropdown-item-two (itemClick)="closeDropdown()" tag="a" [to]="'/profile'"
-          className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors">
-          <span class="flex items-center gap-2.5">
-            <svg class="h-4 w-4 text-brand-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            Credits
-          </span>
-          <span class="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700 tabular-nums">
-            {{ credits !== null ? +credits : '...' }}
-          </span>
-        </app-dropdown-item-two>
+      <li *ngIf="catalogId">
+        <div class="rounded-xl px-3 py-2.5 bg-slate-50/80 border border-slate-100 space-y-2">
+          <div class="flex items-center justify-between gap-2 text-[13px] font-medium text-slate-700">
+            <span class="flex items-center gap-2">
+              <svg class="h-4 w-4 text-brand-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Available Credits
+            </span>
+            <span class="rounded-full bg-brand-50 border border-brand-100 px-3 py-0.5 text-sm font-extrabold text-brand-700 tabular-nums">
+              {{ credits !== null ? +credits : '...' }}
+            </span>
+          </div>
+          <button *ngIf="companyType !== 'ADMIN'" type="button" (click)="openRequestCreditQr()"
+            class="w-full rounded-lg bg-teal-600 text-white py-1.5 text-xs font-bold hover:bg-teal-700 transition-colors">
+            Request Credit
+          </button>
+        </div>
       </li>
 
       <li>

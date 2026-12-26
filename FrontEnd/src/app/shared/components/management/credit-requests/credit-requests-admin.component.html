@@ -1,0 +1,81 @@
+<div class="saas-page space-y-5">
+  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <h1 class="saas-title">Credit Requests</h1>
+      <p class="text-xs text-slate-500 mt-1">Review payment receipts, edit credit amounts if needed, approve credits, or email users about issues.</p>
+    </div>
+    <button type="button" (click)="loadRequests()" class="saas-btn-secondary h-9 px-3.5 text-xs">
+      Refresh
+    </button>
+  </div>
+
+  <div *ngIf="loading" class="saas-card py-14 text-center text-xs font-semibold text-slate-500">
+    Loading credit requests...
+  </div>
+
+  <div *ngIf="!loading && requests.length === 0" class="saas-card py-16 text-center">
+    <p class="text-sm font-bold text-slate-700">No credit requests found</p>
+    <p class="text-xs text-slate-400 mt-1">User credit purchase requests will appear here.</p>
+  </div>
+
+  <div *ngIf="!loading && requests.length > 0" class="saas-table-card">
+    <div class="overflow-x-auto">
+      <table class="saas-table">
+        <thead>
+          <tr>
+            <th>Company / User</th>
+            <th>Receipt</th>
+            <th>Credits (Editable)</th>
+            <th class="text-right">Amount</th>
+            <th>Remarks</th>
+            <th>Status</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let req of requests">
+            <td>
+              <div class="font-bold text-slate-900">{{ req.companyName }}</div>
+              <div class="text-xs text-slate-500">{{ req.userName }} <span *ngIf="req.userEmail">({{ req.userEmail }})</span></div>
+              <div class="text-[10px] text-slate-400">{{ req.createdAt | date:'MMM d, y h:mm a' }}</div>
+            </td>
+            <td>
+              <button *ngIf="req.receiptImage" type="button" (click)="previewReceipt(req.receiptImage)"
+                class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                <img [src]="getReceiptUrl(req.receiptImage)" alt="receipt" class="h-8 w-8 rounded object-cover" />
+                View
+              </button>
+              <span *ngIf="!req.receiptImage" class="text-xs text-slate-400">No receipt</span>
+            </td>
+            <td>
+              <input *ngIf="req.status !== 'approved'" type="number" [(ngModel)]="req.quantity" min="1"
+                class="w-24 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-bold text-slate-900 tabular-nums" />
+              <span *ngIf="req.status === 'approved'" class="font-bold text-slate-900 tabular-nums">{{ req.quantity }}</span>
+            </td>
+            <td class="text-right font-bold text-slate-900 tabular-nums">
+              Rs. {{ (req.quantity * req.unitPrice) | number:'1.2-2' }}
+            </td>
+            <td class="max-w-[200px] truncate text-xs text-slate-600" [title]="req.remarks">{{ req.remarks || '—' }}</td>
+            <td>
+              <span [ngClass]="req.status === 'approved' ? 'saas-badge-success' : 'saas-badge-warning'">
+                {{ req.status | titlecase }}
+              </span>
+            </td>
+            <td class="text-right">
+              <div class="inline-flex items-center justify-end gap-1.5">
+                <button *ngIf="req.status !== 'approved'" type="button" (click)="approve(req)" [disabled]="processingId === req.requestId"
+                  class="rounded-lg bg-teal-600 text-white px-3 py-1.5 text-xs font-bold hover:bg-teal-700 disabled:opacity-50">
+                  ✔ Approve
+                </button>
+                <button type="button" (click)="sendIssueMail(req)" [disabled]="processingId === req.requestId"
+                  class="rounded-lg border border-amber-200 bg-amber-50 text-amber-800 px-3 py-1.5 text-xs font-bold hover:bg-amber-100 disabled:opacity-50">
+                  ✉ Mail
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

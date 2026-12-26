@@ -40,6 +40,9 @@ import { QuotationsComponent } from './shared/components/management/quotations/l
 import { BuyerBidsComponent } from './shared/components/management/quotations/BuyerBids/buyer-bids.component';
 import { SellerKanbanComponent } from './shared/components/management/quotations/SellerKanban/seller-kanban.component';
 import { QuotationFormComponent } from './shared/components/management/quotations/form/quotation-form.component';
+import { BuyersRequestsComponent } from './shared/components/management/quotations/BuyersRequests/buyers-requests.component';
+import { CreditRequestComponent } from './shared/components/management/credit-requests/credit-request.component';
+import { CreditRequestsAdminComponent } from './shared/components/management/credit-requests/credit-requests-admin.component';
 
 // Management Components - Static Values
 import { StaticValuesComponent } from './shared/components/management/static-values/list/static-values.component';
@@ -53,6 +56,7 @@ import { ProductDetailsComponent } from './shared/components/management/products
 import { FeedbackSubmitComponent } from './shared/components/management/feedback/submit/feedback-submit.component';
 import { FeedbackInboxComponent } from './shared/components/management/feedback/inbox/feedback-inbox.component';
 import { FeedbackDetailsComponent } from './shared/components/management/feedback/details/feedback-details.component';
+import { TransactionsComponent } from './shared/components/management/transactions/transactions.component';
 
 export const routes: Routes = [
   // Public auth pages
@@ -219,6 +223,18 @@ export const routes: Routes = [
             title: 'Quotations'
           },
           {
+            path: 'buyers-requests',
+            component: BuyersRequestsComponent,
+            canActivate: [AuthRoleGuard],
+            title: 'Buyers Request'
+          },
+          {
+            path: 'credit-requests',
+            component: CreditRequestsAdminComponent,
+            canActivate: [AuthRoleGuard],
+            title: 'Credit Requests'
+          },
+          {
             path: 'SalesBoard',
             component: SellerKanbanComponent,
             canActivate: [AuthRoleGuard],
@@ -234,6 +250,12 @@ export const routes: Routes = [
             component: QuotationFormComponent,
             canActivate: [AuthRoleGuard],
             title: 'Add Quotation'
+          },
+          {
+            path: 'transactions',
+            component: TransactionsComponent,
+            canActivate: [AuthRoleGuard],
+            title: 'Transactions'
           },
           {
             path: 'static-values',
@@ -378,6 +400,12 @@ export const routes: Routes = [
         title: 'Add Static Value'
       }
     ]
+  },
+
+  {
+    path: 'credit-request',
+    component: CreditRequestComponent,
+    title: 'Request Credits'
   },
 
   // 404 - Not Found

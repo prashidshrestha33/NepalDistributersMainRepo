@@ -1,0 +1,115 @@
+import { Component, OnInit } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import Swal from 'sweetalert2';
+import { QuotationService } from '../../../../services/management/management.service';
+
+@Component({
+  selector: 'app-buyers-requests',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './buyers-requests.component.html'
+})
+export class BuyersRequestsComponent implements OnInit {
+  requests: any[] = [];
+  loading = false;
+  processingId: number | null = null;
+  successMessage: string | null = null;
+  errorMessage: string | null = null;
+
+  constructor(private quotationService: QuotationService) {}
+
+  ngOnInit(): void {
+    this.loadRequests();
+  }
+
+  loadRequests(): void {
+    this.loading = true;
+    this.errorMessage = null;
+    this.quotationService.getSellerCustomRequests().subscribe({
+      next: (res: any) => {
+        const list = res?.data || res?.result || res || [];
+        this.requests = Array.isArray(list) ? list : [];
+        this.loading = false;
+      },
+      error: (err) => {
+        console.error('Error loading buyer custom requests:', err);
+        this.errorMessage = 'Failed to load buyer requests.';
+        this.loading = false;
+      }
+    });
+  }
+
+  getTotal(req: any): number {
+    const itemsSum = (req.items || []).reduce((sum: number, i: any) => sum + (Number(i.lineTotal) || 0), 0);
+    return itemsSum + (Number(req.deliveryCharge) || 0);
+  }
+
+  async approve(req: any): Promise<void> {
+    const confirmRes = await Swal.fire({
+      title: 'Approve Custom Request?',
+      text: 'Approve this custom buyer request and confirm the order?',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#0d9488',
+      cancelButtonColor: '#64748b',
+      confirmButtonText: 'Yes, Approve & Confirm'
+    });
+    if (!confirmRes.isConfirmed) return;
+    this.processingId = req.requestId;
+    this.successMessage = null;
+    this.errorMessage = null;
+
+    this.quotationService.approveSellerCustomRequest(req.requestId, Number(req.deliveryCharge) || 0).subscribe({
+      next: () => {
+        this.processingId = null;
+        Swal.fire({
+          title: 'Approved!',
+          text: 'Custom request approved and order confirmed.',
+          icon: 'success',
+          confirmButtonColor: '#0d9488'
+        });
+        this.loadRequests();
+      },
+      error: (err) => {
+        console.error(err);
+        this.processingId = null;
+        Swal.fire('Error', 'Failed to approve request.', 'error');
+      }
+    });
+  }
+
+  async reject(req: any): Promise<void> {
+    const confirmRes = await Swal.fire({
+      title: 'Reject Custom Request?',
+      text: 'Are you sure you want to reject this custom buyer request?',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#e11d48',
+      cancelButtonColor: '#64748b',
+      confirmButtonText: 'Yes, Reject'
+    });
+    if (!confirmRes.isConfirmed) return;
+    this.processingId = req.requestId;
+    this.successMessage = null;
+    this.errorMessage = null;
+
+    this.quotationService.rejectSellerCustomRequest(req.requestId).subscribe({
+      next: () => {
+        this.processingId = null;
+        Swal.fire({
+          title: 'Rejected',
+          text: 'Custom request rejected.',
+          icon: 'success',
+          confirmButtonColor: '#0d9488'
+        });
+        this.loadRequests();
+      },
+      error: (err) => {
+        console.error(err);
+        this.processingId = null;
+        Swal.fire('Error', 'Failed to reject request.', 'error');
+      }
+    });
+  }
+}

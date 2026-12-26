@@ -3,6 +3,7 @@ import { RouterModule, Router, NavigationEnd, ActivatedRoute } from '@angular/ro
 import { InactivityService } from './shared/services/inactivity.service';
 import { AuthService } from './shared/services/auth.service';
 import { NotificationService } from '../app/shared/services/notification.service';
+import { ApiGatewayService } from './shared/services/api-gateway.service';
 import { filter } from 'rxjs/operators';
 
 @Component({
@@ -24,9 +25,15 @@ export class AppComponent implements OnInit, OnDestroy {
     private router: Router,
     private activatedRoute: ActivatedRoute,
     private notificationService: NotificationService,
+    private apiGateway: ApiGatewayService,
   ) {}
 
   ngOnInit() {
+    if (!sessionStorage.getItem('nd_visit_tracked')) {
+      sessionStorage.setItem('nd_visit_tracked', '1');
+      this.apiGateway.post('/api/Dashboard/track-visit', { pagePath: window.location.pathname || '/' }, { requiresAuth: false })
+        .subscribe({ error: () => {} });
+    }
 
     // 🔥 Firebase listener
     this.notificationService.listenForMessages();
@@ -58,14 +65,14 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private shouldRegisterFcm(): boolean {
     try {
-      const claimsStr = localStorage.getItem('userClaims') || sessionStorage.getItem('userClaims');
-      if (!claimsStr) return true;
-      const claims = JSON.parse(claimsStr);
-      
+      const claims = this.authService.getTokenClaims();
+      if (!claims) return false;
       const noFmcClaim = claims.no_fmc === 'y';
       const tokenSet = localStorage.getItem('fcmToken_set');
-      
-      return noFmcClaim || !tokenSet;
+      const currentAuthToken = this.authService.getToken() || '';
+      const tokenOwnerChanged = localStorage.getItem('fcmToken_token_owner') !== currentAuthToken.slice(-16);
+
+      return noFmcClaim || !tokenSet || tokenOwnerChanged;
     } catch (e) {
       return true;
     }

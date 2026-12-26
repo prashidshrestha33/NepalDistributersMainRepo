@@ -126,11 +126,13 @@
   }
 
   .saas-btn-primary {
-    @apply saas-btn bg-brand-600 text-white shadow-btn-primary hover:bg-brand-700;
+    @apply saas-btn bg-brand-600 !text-white shadow-btn-primary hover:bg-brand-700 hover:!text-white;
+    color: #ffffff !important;
   }
 
   .saas-btn-dark {
-    @apply saas-btn bg-slate-900 text-white shadow-theme-sm hover:bg-slate-800;
+    @apply saas-btn bg-slate-900 !text-white shadow-theme-sm hover:bg-slate-800 hover:!text-white;
+    color: #ffffff !important;
   }
 
   .saas-btn-secondary {

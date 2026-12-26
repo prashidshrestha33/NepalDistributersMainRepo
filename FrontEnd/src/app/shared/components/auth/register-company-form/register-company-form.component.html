@@ -1,162 +1,240 @@
-<div class="flex flex-col justify-start flex-1 w-full max-w-3xl mx-auto p-4">
-  <h6 class="mb-2 font-semibold text-gray-800 text-title-xl /90 sm:text-title-md header" style="font-size: xx-large">
-    Step 1 — Add Company
-  </h6>
+<div class="flex flex-col justify-center flex-1 w-full max-w-4xl mx-auto py-6 px-2 sm:px-4">
+  <!-- Header -->
+  <div class="mb-7">
+    <span class="inline-flex items-center gap-1.5 rounded-full bg-brand-50 border border-brand-200/70 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-brand-800 mb-3">
+      Step 1 of 2
+    </span>
+    <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+      Register Your Company
+    </h1>
+    <p class="mt-1.5 text-sm text-slate-500">
+      Provide your business details and registration document to set up your partner workspace.
+    </p>
+  </div>
 
-  <!-- Success/Validation message (commented) -->
-  <!-- 
-  <p *ngIf="lgmessage" class="mb-3 text-sm text-green-600 bg-green-50 border border-green-200 rounded-md px-3 py-2">
-    {{ lgmessage }}
-  </p> 
-  -->
+  <!-- Main Form Surface (Clean White with Generous Whitespace) -->
+  <form [formGroup]="form" (ngSubmit)="onSubmit()" class="space-y-7">
 
-  <div class="bg-gray-100 rounded-lg shadow p-4 md:p-8">
-    <form [formGroup]="form" (ngSubmit)="onSubmit()">
-      <div class="grid grid-cols-1 gap-3">
+    <!-- BASIC INFORMATION -->
+    <section class="space-y-4">
+      <div class="flex items-center gap-2 border-b border-slate-100 pb-2">
+        <span class="flex h-6 w-6 items-center justify-center rounded-md bg-slate-900 text-[11px] font-bold text-white">1</span>
+        <h3 class="font-display text-sm font-bold text-slate-900">Basic Information</h3>
+      </div>
 
-        <!-- BASIC INFORMATION -->
-        <section class="mb-3">
-          <h3 class="text-sm font-semibold mb-2" style="color: var(--color-gray-700);">Basic Information</h3>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <!-- Company Name -->
-            <div>
-              <label class="block text-xs font-medium mb-1 text-gray-700">Company Name <span class="text-red-500">*</span></label>
-              <input formControlName="name" placeholder="Enter company name" required class="h-11 w-full rounded-lg border px-4 py-2.5 text-sm shadow-theme-xs placeholder:text-gray-400 focus:outline-none focus:ring-3 text-gray-800 border-gray-300" />
-              <p *ngIf="name?.invalid && name?.touched" class="mt-1 text-sm text-red-600">Company name is required</p>
-            </div>
-
-            <!-- Company Person -->
-            <!-- <div>
-              <label class="block text-xs font-medium mb-1 text-gray-700">Company Person</label>
-              <input formControlName="companyPerson" placeholder="Company person name" class="h-11 w-full rounded-lg border px-4 py-2.5 text-sm shadow-theme-xs placeholder:text-gray-400 focus:outline-none focus:ring-3 text-gray-800 border-gray-300" />
-            </div> -->
-            <!-- Company Type -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label class="block text-xs font-medium mb-1 text-gray-700">Company Type <span class="text-red-500">*</span></label>
-          <select formControlName="companyType" aria-placeholder="Select Company Type" aria-readonly="true" [disabled]="loadingCompanyTypes || companyTypes.length === 0"
-            class="h-11 w-full rounded-lg border px-4 py-2.5 text-sm shadow-theme-xs bg-white focus:outline-none focus:ring-3 text-gray-800 border-gray-300 disabled:opacity-50 disabled:cursor-not-allowed">
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+            Company Name <span class="text-rose-500">*</span>
+          </label>
+          <input
+            formControlName="name"
+            placeholder="Enter company name"
+            required
+            class="saas-input h-11 bg-white"
+            [ngClass]="{ '!border-rose-500 !ring-rose-500/15': name?.invalid && name?.touched }"
+          />
+          <p *ngIf="name?.invalid && name?.touched" class="mt-1.5 text-xs font-medium text-rose-600">
+            Company name is required
+          </p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+            Company Type <span class="text-rose-500">*</span>
+          </label>
+          <select
+            formControlName="companyType"
+            [disabled]="loadingCompanyTypes || companyTypes.length === 0"
+            class="saas-select h-11 w-full bg-white disabled:opacity-50 disabled:cursor-not-allowed"
+            [ngClass]="{ '!border-rose-500 !ring-rose-500/15': companyType?.invalid && companyType?.touched }"
+          >
+            <option value="" disabled>Select company type</option>
             <option *ngFor="let type of companyTypes" [value]="type.staticValueKey">{{ type.staticValueKey }}</option>
           </select>
-          <p *ngIf="companyType?.invalid && companyType?.touched" class="mt-1 text-sm text-red-600">Company type is required</p>
+          <p *ngIf="companyType?.invalid && companyType?.touched" class="mt-1.5 text-xs font-medium text-rose-600">
+            Company type is required
+          </p>
         </div>
-          </div>
-        </section>
-        <hr class="border-gray-200">
-
-        <!-- COMPANY DETAILS -->
-        <section class="mb-3">
-          <h3 class="text-sm font-semibold mb-2" style="color: var(--color-gray-700);">Company Details</h3>
-          <div class="grid grid-cols-1">
-            <div class="space-y-1">
-              <!-- Registration Document Upload -->
-              <div class="space-y-1">
-                <label class="block text-xs font-medium mb-1 text-gray-700">Registration Document <span class="text-red-500">*</span></label>
-
-                <!-- Upload Box with Button -->
-                <div class="relative flex items-center justify-center h-44 w-full border-2 border-dashed rounded-xl cursor-pointer transition-all duration-200 bg-gray-50 border-gray-300 hover:border-blue-500 hover:bg-blue-50/40"
-                  (click)="fileInput.click()" (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDrop($event)">
-                  <!-- Image Preview -->
-                  <ng-container *ngIf="filePreview; else uploadPlaceholder">
-                    <img [src]="filePreview" class="absolute inset-0 h-full w-full object-cover rounded-xl" />
-                    <button type="button" (click)="removeImage($event)" class="absolute top-2 right-2 bg-black/60 text-white rounded-full h-7 w-7 flex items-center justify-center hover:bg-black">
-                      ✕
-                    </button>
-                  </ng-container>
-
-                  <!-- Placeholder Text and Icon when no Image -->
-                  <ng-template #uploadPlaceholder>
-                    <div class="text-center pointer-events-none">
-                      <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-10 w-10 text-blue-500 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M12 12v6m0 0l-3-3m3 3l3-3" />
-                      </svg>
-                      <p class="text-sm text-gray-600 ">
-                        <span class="font-medium text-blue-600">Click to upload</span> or drag and drop
-                      </p>
-                      <p class="text-xs text-gray-400 mt-1">PNG, JPG up to 5MB</p>
-                    </div>
-                  </ng-template>
-
-                  <!-- Hidden File Input -->
-                  <input #fileInput type="file" accept="image/*" class="hidden" (change)="onFileChange($event)" />
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-        <hr class="border-gray-200">
-
-        <!-- ADDITIONAL INFORMATION -->
-        <section class="mb-3">
-          <h3 class="text-sm font-semibold mb-2" style="color: var(--color-gray-700);">Additional Information</h3>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <!-- Address -->
-            <div>
-              <label class="block text-xs font-medium mb-1 text-gray-700">Address <span class="text-red-500">*</span></label>
-              <input formControlName="address" placeholder="Company address" required class="h-11 w-full rounded-lg border px-4 py-2.5 text-sm shadow-theme-xs placeholder:text-gray-400 focus:outline-none focus:ring-3 text-gray-800 border-gray-300" />
-              <p *ngIf="address?.invalid && address?.touched" class="mt-1 text-sm text-red-600">Address is required</p>
-            </div>
-
-            <!-- Geographical Location -->
-            <div>
-              <label class="block text-xs font-medium mb-1 text-gray-700">Geographical Location</label>
-              <div class="relative">
-                <input formControlName="googleMapLocation" placeholder="latitude,longitude — click the pin to pick" readonly
-                  class="h-11 w-full rounded-lg border px-4 pr-10 py-2.5 text-sm shadow-theme-xs placeholder:text-gray-400 focus:outline-none focus:ring-3 text-gray-800 border-gray-300" />
-                <button type="button" (click)="openMapPicker()" title="Open location picker"
-                  class="absolute inset-y-0 right-0 pr-1 flex items-center">
-                  <span class="inline-flex items-center justify-center h-8 w-8 rounded-md bg-gray-100 hover:bg-gray-200 border border-gray-300 text-gray-700">
-                    <!-- simple pin icon -->
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M12 2C8.686 2 6 4.686 6 8c0 5.25 6 12 6 12s6-6.75 6-12c0-3.314-2.686-6-6-6zm0 8.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"/>
-                    </svg>
-                  </span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- BUTTON -->
-        <div class="pt-2 flex justify-center">
-          <button type="submit" [disabled]="loading || form.invalid"
-            class="flex items-center justify-center px-16 py-2 text-sm font-medium text-white transition rounded-lg bg-brand-500 shadow-theme-xs hover:bg-brand-600 disabled:opacity-50 disabled:cursor-not-allowed">
-            <span *ngIf="loading" class="inline-block w-4 h-4 mr-2 border-2 border-gray-300 border-t-white rounded-full animate-spin"></span>
-            Next
-          </button>
-        </div>
-
-        <!-- Validation Summary -->
-        <div *ngIf="form.invalid && (form.touched || form.dirty)" class="mt-3 text-sm text-red-600">
-          Please fill all required fields before proceeding.
-        </div>
-
-        <!-- Feedback Messages -->
-        <div *ngIf="createdCompanyId" class="text-green-600 text-xs">
-          Created company ID: {{ createdCompanyId }}
-        </div>
-        <div *ngIf="error" class="text-red-600 text-xs">
-          {{ error }}
-        </div>
-
       </div>
-    </form>
-  </div>
+    </section>
+
+    <!-- COMPANY DETAILS / DOCUMENT -->
+    <section class="space-y-4">
+      <div class="flex items-center gap-2 border-b border-slate-100 pb-2">
+        <span class="flex h-6 w-6 items-center justify-center rounded-md bg-slate-900 text-[11px] font-bold text-white">2</span>
+        <h3 class="font-display text-sm font-bold text-slate-900">Verification Document</h3>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+          Registration Document <span class="text-rose-500">*</span>
+        </label>
+
+        <div
+          class="relative flex items-center justify-center h-44 w-full border-2 border-dashed rounded-2xl cursor-pointer transition-all duration-200 bg-slate-50/70 border-slate-300 hover:border-brand-500 hover:bg-brand-50/40"
+          (click)="fileInput.click()"
+          (dragover)="onDragOver($event)"
+          (dragleave)="onDragLeave($event)"
+          (drop)="onDrop($event)"
+        >
+          <ng-container *ngIf="filePreview; else uploadPlaceholder">
+            <img [src]="filePreview" class="absolute inset-0 h-full w-full object-cover rounded-2xl" />
+            <button
+              type="button"
+              (click)="removeImage($event)"
+              class="absolute top-3 right-3 bg-slate-900/80 text-white rounded-full h-8 w-8 flex items-center justify-center hover:bg-slate-900 shadow-sm"
+            >
+              ✕
+            </button>
+          </ng-container>
+
+          <ng-template #uploadPlaceholder>
+            <div class="text-center pointer-events-none px-4">
+              <div class="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M12 12v6m0 0l-3-3m3 3l3-3" />
+                </svg>
+              </div>
+              <p class="text-sm text-slate-600">
+                <span class="font-semibold text-brand-600">Click to upload</span> or drag and drop
+              </p>
+              <p class="text-xs text-slate-400 mt-1">PNG, JPG up to 5MB</p>
+            </div>
+          </ng-template>
+
+          <input #fileInput type="file" accept="image/*" class="hidden" (change)="onFileChange($event)" />
+        </div>
+      </div>
+    </section>
+
+    <!-- LOCATION & ADDRESS -->
+    <section class="space-y-4">
+      <div class="flex items-center gap-2 border-b border-slate-100 pb-2">
+        <span class="flex h-6 w-6 items-center justify-center rounded-md bg-slate-900 text-[11px] font-bold text-white">3</span>
+        <h3 class="font-display text-sm font-bold text-slate-900">Location Details</h3>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+            Address <span class="text-rose-500">*</span>
+          </label>
+          <input
+            formControlName="address"
+            placeholder="Company address"
+            required
+            class="saas-input h-11 bg-white"
+            [ngClass]="{ '!border-rose-500 !ring-rose-500/15': address?.invalid && address?.touched }"
+          />
+          <p *ngIf="address?.invalid && address?.touched" class="mt-1.5 text-xs font-medium text-rose-600">
+            Address is required
+          </p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Geographical Location</label>
+          <div class="relative flex items-center">
+            <input
+              formControlName="googleMapLocation"
+              placeholder="Click to search & pinpoint location on map"
+              readonly
+              class="saas-input h-11 pr-12 bg-slate-50 cursor-pointer"
+              (click)="openMapPicker()"
+              (focus)="openMapPicker()"
+            />
+            <button
+              type="button"
+              (click)="openMapPicker()"
+              title="Open location picker"
+              class="absolute right-1.5 inline-flex items-center justify-center h-8 w-8 rounded-lg bg-slate-900 text-white hover:bg-brand-600 transition-colors"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2C8.686 2 6 4.686 6 8c0 5.25 6 12 6 12s6-6.75 6-12c0-3.314-2.686-6-6-6zm0 8.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Validation & Feedback -->
+    <div *ngIf="form.invalid && (form.touched || form.dirty)" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+      Please fill all required fields and upload your registration document before proceeding.
+    </div>
+
+    <div *ngIf="createdCompanyId" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700">
+      Created company ID: {{ createdCompanyId }}
+    </div>
+
+    <div *ngIf="error" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+      {{ error }}
+    </div>
+
+    <!-- Footer Actions -->
+    <div class="pt-3 flex items-center justify-between gap-4 border-t border-slate-100">
+      <a *ngIf="!isModal" routerLink="/signin" class="text-xs font-semibold text-slate-500 hover:text-brand-600 transition-colors">
+        ← Back to Sign In
+      </a>
+      <button *ngIf="isModal" type="button" (click)="cancelModal.emit()" class="saas-btn-secondary h-10 px-5 text-xs">
+        Cancel
+      </button>
+      <button
+        type="submit"
+        [disabled]="loading || form.invalid"
+        class="saas-btn-primary h-11 px-10 text-white"
+      >
+        <span *ngIf="loading" class="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
+        <span>Continue to Step 2 →</span>
+      </button>
+    </div>
+  </form>
 </div>
 
-<!-- Map Picker Modal -->
-<div *ngIf="showMapModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-  <div class="bg-white rounded-lg w-full max-w-4xl h-[70vh] flex flex-col overflow-hidden">
-    <div class="flex items-center justify-between p-3 border-b">
-      <h3 class="text-sm font-semibold">Select location</h3>
-      <div class="space-x-2">
-        <button class="px-3 py-1 rounded-md text-sm bg-gray-100 hover:bg-gray-200" (click)="closeMapPicker()">Cancel</button>
-        <button class="px-3 py-1 rounded-md text-sm bg-brand-500 text-white hover:bg-brand-600" (click)="saveLocation()">Save Location</button>
+<!-- Map Picker Modal (Same Search & Pinpoint Experience as Place Order) -->
+<div *ngIf="showMapModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-theme-lg w-full max-w-5xl h-[82vh] flex flex-col overflow-hidden">
+    <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-100 bg-slate-50/70">
+      <div class="flex items-center gap-2">
+        <span class="text-base">📍</span>
+        <h3 class="font-display text-sm font-bold text-slate-900">Select Company Location</h3>
+      </div>
+
+      <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
+        <div class="flex items-center gap-2 flex-1 sm:flex-initial max-w-md">
+          <input
+            type="text"
+            [(ngModel)]="mapSearchQuery"
+            [ngModelOptions]="{ standalone: true }"
+            (keyup.enter)="searchLocation()"
+            placeholder="Search city, street, or landmark..."
+            class="saas-input h-9 text-xs bg-white min-w-[200px] sm:w-64"
+          />
+          <button
+            type="button"
+            (click)="searchLocation()"
+            [disabled]="isSearchingMap"
+            class="saas-btn-primary h-9 px-4 text-xs text-white shrink-0"
+          >
+            {{ isSearchingMap ? 'Searching...' : 'Locate' }}
+          </button>
+        </div>
+        <button type="button" class="saas-btn-secondary h-9 px-3 text-xs" (click)="closeMapPicker()">Cancel</button>
+        <button type="button" class="saas-btn-primary h-9 px-4 text-xs text-white" (click)="saveLocation()">Save Location</button>
       </div>
     </div>
 
-    <!-- Map Container -->
-    <div class="flex-1 overflow-hidden">
+    <div class="flex-1 overflow-hidden relative">
       <div #mapContainer id="company-map" style="width: 100%; height: 100%;"></div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 border-t border-slate-100 bg-slate-50 text-xs">
+      <div class="flex items-center gap-2 font-semibold text-slate-700 tabular-nums">
+        <span>📌</span>
+        <span>{{ selectedLatLng ? (selectedLatLng.lat + ', ' + selectedLatLng.lng) : 'No location selected' }}</span>
+        <span *ngIf="selectedLocationLabel" class="text-slate-500 font-normal truncate max-w-md">• {{ selectedLocationLabel }}</span>
+      </div>
+      <span class="text-slate-400">Click anywhere on the map or drag the pin to pinpoint</span>
     </div>
   </div>
 </div>

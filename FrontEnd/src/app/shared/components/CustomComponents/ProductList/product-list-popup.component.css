@@ -113,13 +113,17 @@
 }
 
 .sub-category-list {
-  padding-left: 12px;
+  margin-left: 12px;
+  padding-left: 10px;
+  border-left: 2px solid #e2e8f0;
   display: flex; flex-direction: column; gap: 2px;
   margin-top: 2px;
+  margin-bottom: 4px;
 }
 
 .sub-cat {
   font-size: 13px; color: #64748b;
+  padding: 6px 10px;
 }
 
 /* Can't Find Card */

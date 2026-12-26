@@ -58,58 +58,92 @@
     </div>
 
     <!-- Group Cards -->
-    <div *ngFor="let req of filteredRequests" class="request-card" [class.new-accent]="req.isNew">
-      <div class="card-left-section">
-        <!-- Exclamation icon for new, clipboard for viewed -->
-        <div class="status-icon-circle" [class.new-icon]="req.isNew">
-          <span *ngIf="req.isNew">⚠</span>
-          <span *ngIf="!req.isNew">📋</span>
-        </div>
-        
-        <div class="card-meta-details">
-          <div class="card-header-row">
-            <h4 class="request-id">{{ req.orderNumber }}</h4>
-            <span class="badge new-badge" *ngIf="req.isNew">New</span>
-            <span class="badge viewed-badge" *ngIf="!req.isNew">Viewed</span>
-            <span class="badge pending-badge">PENDING</span>
+    <div *ngFor="let req of filteredRequests" class="request-card cursor-pointer" [class.new-accent]="req.isNew" (click)="toggleRequestExpand(req)">
+      <div class="w-full">
+        <div class="flex items-center justify-between gap-4">
+          <div class="card-left-section">
+            <!-- Exclamation icon for new, clipboard for viewed -->
+            <div class="status-icon-circle" [class.new-icon]="req.isNew">
+              <span *ngIf="req.isNew">⚠</span>
+              <span *ngIf="!req.isNew">📋</span>
+            </div>
             
-            <button class="btn-heart-fav" 
-                    [class.favorited]="isFavorited(req.orderNumber)"
-                    (click)="toggleFavorite(req.orderNumber, $event)">
-              ♥
-            </button>
-          </div>
+            <div class="card-meta-details">
+              <div class="card-header-row">
+                <h4 class="request-id">{{ req.orderNumber }}</h4>
+                <span class="badge new-badge" *ngIf="req.isNew">New</span>
+                <span class="badge viewed-badge" *ngIf="!req.isNew">Viewed</span>
+                <span class="badge pending-badge">PENDING</span>
+                
+                <button class="btn-heart-fav" 
+                        [class.favorited]="isFavorited(req.orderNumber)"
+                        (click)="toggleFavorite(req.orderNumber, $event); $event.stopPropagation()">
+                  ♥
+                </button>
+              </div>
 
-          <!-- Product Tags -->
-          <div class="product-tags-row">
-            <div *ngFor="let item of req.items" class="product-tag-pill">
-              <span class="tag-bullet">▪</span> {{ item.productName }} ({{ item.requestedQuantity }})
+              <!-- Product Tags -->
+              <div class="product-tags-row">
+                <div *ngFor="let item of req.items" class="product-tag-pill">
+                  <span class="tag-bullet">▪</span> {{ item.productName }} ({{ item.requestedQuantity }})
+                </div>
+              </div>
+
+              <!-- Bottom details -->
+              <div class="card-footer-row">
+                <span class="time-stamp">
+                  <span class="footer-icon">📅</span> {{ req.createdAt | date:'yyyy-MM-dd HH:mm' }}
+                </span>
+                <span class="location-stamp">
+                  <span class="footer-icon">📍</span> {{ req.shippingAddress }}
+                </span>
+              </div>
             </div>
           </div>
 
-          <!-- Bottom details -->
-          <div class="card-footer-row">
-            <span class="time-stamp">
-              <span class="footer-icon">📅</span> {{ req.createdAt | date:'yyyy-MM-dd HH:mm' }}
-            </span>
-            <span class="location-stamp">
-              <span class="footer-icon">📍</span> {{ req.shippingAddress }}
-            </span>
+          <div class="card-right-section flex items-center gap-3">
+            <button class="btn-action-quote create-btn" *ngIf="req.isNew" (click)="openPricingEditor(req); $event.stopPropagation()">
+              Create Quote →
+            </button>
+            <button class="btn-action-quote update-btn" *ngIf="!req.isNew" (click)="openPricingEditor(req); $event.stopPropagation()">
+              Update Quote →
+            </button>
+            <span class="text-slate-400 text-xs font-bold select-none">{{ expandedOrderNumber === req.orderNumber ? '▲' : '▼' }}</span>
+          </div>
+        </div>
+
+        <!-- Expandable Details Panel -->
+        <div *ngIf="expandedOrderNumber === req.orderNumber"
+          class="mt-4 pt-3 border-t border-slate-100"
+          (click)="$event.stopPropagation()">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+            Requested Items ({{ req.items.length }})
+          </div>
+          <div class="overflow-x-auto rounded-xl border border-slate-100 bg-slate-50/70">
+            <table class="w-full text-left text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500 uppercase text-[10px]">
+                  <th class="py-2 px-3">Product</th>
+                  <th class="py-2 px-3 text-right">Quantity</th>
+                  <th class="py-2 px-3">Unit</th>
+                  <th class="py-2 px-3">Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let item of req.items" class="border-b border-slate-100 last:border-b-0">
+                  <td class="py-2 px-3 font-semibold text-slate-800">{{ item.productName }}</td>
+                  <td class="py-2 px-3 text-right font-bold text-slate-900 tabular-nums">{{ item.requestedQuantity }}</td>
+                  <td class="py-2 px-3 text-slate-600">{{ item.unit || 'pcs' }}</td>
+                  <td class="py-2 px-3 text-slate-500">{{ item.note || '—' }}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
 
-      <div class="card-right-section">
-        <button class="btn-action-quote create-btn" *ngIf="req.isNew" (click)="openPricingEditor(req)">
-          Create Quote →
-        </button>
-        <button class="btn-action-quote update-btn" *ngIf="!req.isNew" (click)="openPricingEditor(req)">
-          Update Quote →
-        </button>
-      </div>
-
       <!-- Top right close cross -->
-      <button class="card-close-x">✖</button>
+      <button class="card-close-x" (click)="$event.stopPropagation()">✖</button>
     </div>
   </div>
 
@@ -166,6 +200,9 @@
         <table class="pricing-table">
           <thead>
             <tr>
+              <th width="42px" class="text-center">
+                <input type="checkbox" [checked]="allQuoteItemsSelected" (change)="toggleAllQuoteItems($any($event.target).checked)" class="vat-checkbox-field" title="Select / Deselect All">
+              </th>
               <th>PRODUCT DETAILS</th>
               <th width="100px">QUANTITY</th>
               <th width="160px">UNIT RATE (RS.)</th>
@@ -174,7 +211,10 @@
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let item of selectedRequest.items">
+            <tr *ngFor="let item of selectedRequest.items" [class.opacity-50]="!item.selected">
+              <td class="text-center">
+                <input type="checkbox" [(ngModel)]="item.selected" class="vat-checkbox-field">
+              </td>
               <td>
                 <div class="pricing-product-info">
                   <span class="pricing-product-name">{{ item.productName }}</span>
@@ -183,7 +223,7 @@
               </td>
               <td>
                 <div style="display: inline-flex; align-items: center; border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; height: 32px; background-color: #ffffff;">
-                  <input type="number" [(ngModel)]="item.quoteQuantity" min="1" [max]="item.requestedQuantity" 
+                  <input #qtyInput type="number" [disabled]="!item.selected" [ngModel]="item.quoteQuantity" (ngModelChange)="onQuoteQuantityChange(item, $event, qtyInput)" min="1" [max]="item.requestedQuantity" 
                          style="width: 70px; text-align: right; padding: 4px 8px; border: none; font-size: 13px; outline: none; height: 100%; margin: 0;">
                   <div style="display: flex; align-items: center; background-color: #f8fafc; border-left: 1px solid #cbd5e1; height: 100%; font-size: 11px; color: #64748b; font-weight: 500; padding: 0 8px; white-space: nowrap;">
                     / {{ item.requestedQuantity }} {{ item.unit || 'pcs' }}
@@ -193,11 +233,11 @@
               <td>
                 <div class="input-currency-wrapper">
                   <span class="currency-prefix">Rs.</span>
-                  <input type="number" [(ngModel)]="item.unitRate" min="0" placeholder="0.00" class="rate-input-field">
+                  <input type="number" [disabled]="!item.selected" [(ngModel)]="item.unitRate" min="0" placeholder="0.00" class="rate-input-field">
                 </div>
               </td>
               <td class="text-center">
-                <input type="checkbox" [(ngModel)]="item.hasVat" class="vat-checkbox-field">
+                <input type="checkbox" [disabled]="!item.selected" [(ngModel)]="item.hasVat" class="vat-checkbox-field">
               </td>
               <td>
                 <span class="pricing-subtotal-val">Rs. {{ getItemSubtotal(item) | number:'1.2-2' }}</span>
@@ -281,7 +321,7 @@
           <h2 class="grand-amount">Rs. {{ grandTotal | number:'1.2-2' }}</h2>
         </div>
 
-        <button class="btn-submit-final-quote" (click)="submitFinalQuote()" [disabled]="submitting">
+        <button class="btn-submit-final-quote" (click)="submitFinalQuote()" [disabled]="submitting || selectedQuoteItemsCount === 0">
           {{ submitting ? 'Submitting...' : 'SUBMIT FINAL QUOTE' }}
         </button>
       </div>

@@ -31,8 +31,28 @@ export class UiService {
   private _showOtp = new BehaviorSubject<boolean>(false);
   readonly showOtp$: Observable<boolean> = this._showOtp.asObservable();
 
-  openOtp(): void { this._showOtp.next(true); }
-  closeOtp(): void { this._showOtp.next(false); }
+  private _otpError = new BehaviorSubject<string | null>(null);
+  readonly otpError$: Observable<string | null> = this._otpError.asObservable();
+
+  private _otpVerifying = new BehaviorSubject<boolean>(false);
+  readonly otpVerifying$: Observable<boolean> = this._otpVerifying.asObservable();
+
+  openOtp(): void {
+    this._otpError.next(null);
+    this._otpVerifying.next(false);
+    this._showOtp.next(true);
+  }
+  closeOtp(): void {
+    this._showOtp.next(false);
+    this._otpError.next(null);
+    this._otpVerifying.next(false);
+  }
+  setOtpError(message: string | null): void {
+    this._otpError.next(message);
+  }
+  setOtpVerifying(verifying: boolean): void {
+    this._otpVerifying.next(verifying);
+  }
 
   // ------------------
   // Image Viewer

@@ -94,6 +94,13 @@ namespace Marketplace.Api.Filters
                             isAuthorized = true;
                             break;
                         }
+                        // Legacy/fallback role where role == companyType or any company-scoped editor role (e.g. ceditor_Wholesaler, user_Wholesaler)
+                        if (role.Equals("editor", StringComparison.OrdinalIgnoreCase) &&
+                            userCompositeRoles.Any(r => r.EndsWith($"_{ct}", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            isAuthorized = true;
+                            break;
+                        }
                     }
                     if (isAuthorized) break;
                 }

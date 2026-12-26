@@ -2,7 +2,8 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { QuotationService } from '../../../../services/management/management.service';
+import Swal from 'sweetalert2';
+import { QuotationService, OrderService } from '../../../../services/management/management.service';
 
 @Component({
   selector: 'app-buyer-bids',
@@ -12,7 +13,13 @@ import { QuotationService } from '../../../../services/management/management.ser
   styleUrls: ['./buyer-bids.component.css']
 })
 export class BuyerBidsComponent implements OnInit {
-  activeTab: 'inbox' | 'history' = 'inbox';
+  activeTab: 'my-orders' | 'inbox' | 'history' = 'my-orders';
+
+  // Company orders list
+  myOrders: any[] = [];
+  expandedMyOrderId: number | null = null;
+  orderItemsMap = new Map<number, any[]>();
+  loadingOrderItems = new Set<number>();
 
   // Flat rows from API, grouped into order cards
   inboxOrders: any[] = [];   // Array of { orderId, orderNumber, orderCreatedAt, quotes: [...] }
@@ -30,6 +37,7 @@ export class BuyerBidsComponent implements OnInit {
 
   constructor(
     private mgtService: QuotationService,
+    private orderService: OrderService,
     private router: Router
   ) {}
 
@@ -45,6 +53,16 @@ export class BuyerBidsComponent implements OnInit {
   loadDashboard() {
     this.loading = true;
     this.error = null;
+
+    this.orderService.getOrders().subscribe({
+      next: (orders: any) => {
+        const list = Array.isArray(orders) ? orders : (orders?.result || orders?.data || []);
+        this.myOrders = (list || []).map((o: any) => this.normalizeRow(o));
+      },
+      error: (err) => {
+        console.error('Error loading company orders:', err);
+      }
+    });
 
     this.mgtService.getBuyerQuotations(this.buyerCompanyId).subscribe({
       next: (res: any) => {
@@ -90,21 +108,23 @@ export class BuyerBidsComponent implements OnInit {
    * [{ orderId, orderNumber, orderCreatedAt, quotes: [{ quoteId, quoteNumber, deliveryCharge, items: [...] }] }]
    */
   groupRowsByOrder(rows: any[]): any[] {
-    const orderMap = new Map<number, any>();
+    const orderMap = new Map<any, any>();
 
     for (const raw of rows) {
       const row = this.normalizeRow(raw); // normalize casing
+      const orderKey = row.orderId ?? row.quoteId;
 
       // --- Order level ---
-      if (!orderMap.has(row.orderId)) {
-        orderMap.set(row.orderId, {
-          orderId: row.orderId,
-          orderNumber: row.orderNumber,
-          orderCreatedAt: row.orderCreatedAt,
+      if (!orderMap.has(orderKey)) {
+        const matchedOrder = this.myOrders.find(o => Number(o.id) === Number(row.orderId));
+        orderMap.set(orderKey, {
+          orderId: row.orderId ?? row.quoteId,
+          orderNumber: row.orderNumber || matchedOrder?.orderNumber || (row.orderId ? `ORD-${row.orderId}` : `QT-${row.quoteId}`),
+          orderCreatedAt: row.orderCreatedAt || matchedOrder?.createdAt || row.createdAt,
           quotes: new Map<number, any>()
         });
       }
-      const order = orderMap.get(row.orderId)!;
+      const order = orderMap.get(orderKey)!;
 
       // --- Quote level ---
       if (!order.quotes.has(row.quoteId)) {
@@ -112,19 +132,22 @@ export class BuyerBidsComponent implements OnInit {
           quoteId: row.quoteId,
           quoteNumber: row.quoteNumber,
           deliveryCharge: row.deliveryCharge,
-          quoteStatus: row.quoteStatus,
-          quoteCreatedAt: row.quoteCreatedAt,
+          quoteStatus: row.quoteStatus || row.status,
+          quoteCreatedAt: row.quoteCreatedAt || row.createdAt,
           items: []
         });
       }
       const quote = order.quotes.get(row.quoteId)!;
 
       // --- Item level ---
+      const qty = Number(row.quotedQuantity) || 1;
       quote.items.push({
         quoteItemId: row.quoteItemId,
         productId: row.productId,
         productName: row.productName,
-        quotedQuantity: row.quotedQuantity,
+        quotedQuantity: qty,
+        customQuantity: qty,
+        selected: true,
         unitRate: row.unitRate,
         totalAmount: row.totalAmount
       });
@@ -137,52 +160,205 @@ export class BuyerBidsComponent implements OnInit {
     }));
   }
 
+  hasSelectedQuoteItems(quote: any): boolean {
+    return (quote.items || []).some((i: any) => i.selected);
+  }
+
+  isCustomQuoteSelection(quote: any): boolean {
+    const items = quote.items || [];
+    const anyUnselected = items.some((i: any) => !i.selected);
+    const anyQtyChanged = items.some((i: any) => i.selected && Number(i.customQuantity) !== Number(i.quotedQuantity));
+    return anyUnselected || anyQtyChanged;
+  }
+
+  getSelectedQuoteTotal(quote: any): number {
+    const itemsSum = (quote.items || []).reduce((sum: number, i: any) => {
+      if (!i.selected) return sum;
+      return sum + ((Number(i.customQuantity) || 0) * (Number(i.unitRate) || 0));
+    }, 0);
+    return itemsSum + (Number(quote.deliveryCharge) || 0);
+  }
+
+  async acceptOrRequestQuote(quote: any, orderId: number) {
+    const selectedItems = (quote.items || []).filter((i: any) => i.selected);
+    if (selectedItems.length === 0) {
+      this.errorMessage = 'Please select at least one product.';
+      return;
+    }
+
+    if (!this.isCustomQuoteSelection(quote)) {
+      this.approveQuote(quote.quoteId, orderId);
+      return;
+    }
+
+    const invalidQty = selectedItems.some((i: any) => !i.customQuantity || Number(i.customQuantity) <= 0);
+    if (invalidQty) {
+      this.errorMessage = 'Please enter a valid quantity for all selected products.';
+      return;
+    }
+
+    const confirmRes = await Swal.fire({
+      title: 'Send Custom Request?',
+      text: 'Send this custom/partial item selection to the seller for approval?',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#0d9488',
+      cancelButtonColor: '#64748b',
+      confirmButtonText: 'Yes, Send Request'
+    });
+    if (!confirmRes.isConfirmed) return;
+
+    this.successMessage = null;
+    this.errorMessage = null;
+
+    const payload = {
+      quoteId: quote.quoteId,
+      orderId: orderId || 0,
+      buyerCompanyId: this.buyerCompanyId,
+      notes: 'Custom item selection by buyer',
+      items: selectedItems.map((i: any) => ({
+        productId: i.productId || 0,
+        productName: i.productName,
+        quantity: Number(i.customQuantity),
+        unitRate: Number(i.unitRate)
+      }))
+    };
+
+    this.mgtService.submitBuyerCustomRequest(payload).subscribe({
+      next: () => {
+        Swal.fire({
+          title: 'Sent!',
+          text: 'Custom request sent to the seller for approval.',
+          icon: 'success',
+          confirmButtonColor: '#0d9488'
+        });
+      },
+      error: (err) => {
+        console.error(err);
+        Swal.fire({
+          title: 'Failed',
+          text: 'Failed to send custom request. Please try again.',
+          icon: 'error',
+          confirmButtonColor: '#0d9488'
+        });
+      }
+    });
+  }
+
   toggleOrder(orderId: number) {
     this.expandedOrderId = this.expandedOrderId === orderId ? null : orderId;
   }
 
-  switchTab(tab: 'inbox' | 'history') {
+  toggleMyOrder(orderId: number) {
+    if (this.expandedMyOrderId === orderId) {
+      this.expandedMyOrderId = null;
+      return;
+    }
+    this.expandedMyOrderId = orderId;
+    if (!this.orderItemsMap.has(orderId) && !this.loadingOrderItems.has(orderId)) {
+      this.loadingOrderItems.add(orderId);
+      this.orderService.getOrderById(orderId).subscribe({
+        next: (res: any) => {
+          const data = res?.result || res?.data || res;
+          const items = data?.items || data?.Items || [];
+          this.orderItemsMap.set(orderId, items.map((i: any) => this.normalizeRow(i)));
+          this.loadingOrderItems.delete(orderId);
+        },
+        error: () => {
+          this.loadingOrderItems.delete(orderId);
+        }
+      });
+    }
+  }
+
+  getOrderBidCount(orderId: number): number {
+    const inboxMatch = this.inboxOrders.find(o => Number(o.orderId) === Number(orderId));
+    const historyMatch = this.historyOrders.find(o => Number(o.orderId) === Number(orderId));
+    return (inboxMatch?.quotes?.length || 0) + (historyMatch?.quotes?.length || 0);
+  }
+
+  getOrderDisplayStatus(status: string): string {
+    const s = (status || '').toLowerCase();
+    if (s === 'delivered' || s === 'completed') return 'Completed';
+    if (s === 'confirmed' || s === 'processing' || s === 'ordered' || s === 'approved') return 'Ordered';
+    if (s === 'cancelled' || s === 'rejected') return 'Cancelled';
+    return status ? status.charAt(0).toUpperCase() + status.slice(1) : 'Ordered';
+  }
+
+  openOrderBids(orderId: number, event: MouseEvent) {
+    event.stopPropagation();
+    const hasInbox = this.inboxOrders.some(o => Number(o.orderId) === Number(orderId));
+    const hasHistory = this.historyOrders.some(o => Number(o.orderId) === Number(orderId));
+    this.activeTab = hasInbox || !hasHistory ? 'inbox' : 'history';
+    this.expandedOrderId = Number(orderId);
+  }
+
+  switchTab(tab: 'my-orders' | 'inbox' | 'history') {
     this.activeTab = tab;
     this.expandedOrderId = null;
   }
 
-  approveQuote(quoteId: number, orderId: number) {
-    if (!confirm('Accept this quotation? This will create a purchase order.')) return;
+  async approveQuote(quoteId: number, orderId: number) {
+    const confirmRes = await Swal.fire({
+      title: 'Accept Quotation?',
+      text: 'This will create a confirmed purchase order.',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#0d9488',
+      cancelButtonColor: '#64748b',
+      confirmButtonText: 'Yes, Accept'
+    });
+    if (!confirmRes.isConfirmed) return;
     this.successMessage = null;
     this.errorMessage = null;
     
     this.mgtService.approveQuote(quoteId, this.buyerCompanyId).subscribe({
       next: () => {
-        this.successMessage = 'Quotation accepted successfully! Redirecting to track order page...';
         this.loadDashboard();
-        setTimeout(() => {
-          this.successMessage = null;
+        Swal.fire({
+          title: 'Accepted!',
+          text: 'Quotation accepted successfully! Redirecting to track order...',
+          icon: 'success',
+          timer: 1500,
+          showConfirmButton: false
+        }).then(() => {
           this.router.navigate(['/management/orders/track', orderId]);
-        }, 1500);
+        });
       },
       error: (err) => {
         console.error(err);
-        this.errorMessage = 'Failed to approve quote. Please try again.';
-        setTimeout(() => this.errorMessage = null, 5000);
+        Swal.fire('Error', 'Failed to approve quote. Please try again.', 'error');
       }
     });
   }
 
-  rejectQuote(quoteId: number) {
-    if (!confirm('Reject this quotation?')) return;
+  async rejectQuote(quoteId: number) {
+    const confirmRes = await Swal.fire({
+      title: 'Reject Quotation?',
+      text: 'Are you sure you want to reject this quotation?',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#e11d48',
+      cancelButtonColor: '#64748b',
+      confirmButtonText: 'Yes, Reject'
+    });
+    if (!confirmRes.isConfirmed) return;
     this.successMessage = null;
     this.errorMessage = null;
 
     this.mgtService.rejectQuote(quoteId).subscribe({
       next: () => {
-        this.successMessage = 'Quotation rejected successfully.';
+        Swal.fire({
+          title: 'Rejected',
+          text: 'Quotation rejected successfully.',
+          icon: 'success',
+          confirmButtonColor: '#0d9488'
+        });
         this.loadDashboard();
-        setTimeout(() => this.successMessage = null, 5000);
       },
       error: (err) => {
         console.error(err);
-        this.errorMessage = 'Failed to reject quote. Please try again.';
-        setTimeout(() => this.errorMessage = null, 5000);
+        Swal.fire('Error', 'Failed to reject quote. Please try again.', 'error');
       }
     });
   }

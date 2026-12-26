@@ -20,12 +20,22 @@ namespace Marketplace.Api.Controllers
             _orderService = orderService;
         }
         [HttpGet]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> Get([FromQuery] long? buyerId, [FromQuery] long? sellerId, [FromQuery] string? status = null)
         {
             try
             {
-                buyerId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id"));
+                var isSuperAdmin = User.HasClaim(c =>
+                    c.Type == System.Security.Claims.ClaimTypes.Role &&
+                    (c.Value.Equals("admin_ADMIN", StringComparison.OrdinalIgnoreCase) ||
+                     c.Value.Equals("sadmin", StringComparison.OrdinalIgnoreCase) ||
+                     c.Value.EndsWith("_ADMIN", StringComparison.OrdinalIgnoreCase)));
+
+                if (!isSuperAdmin)
+                {
+                    buyerId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id"));
+                }
+
                 var orders = await _orderService.GetAllOrdersAsync(buyerId, sellerId, status);
                 return Ok(orders);
             }
@@ -35,7 +45,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpGet("{id}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> GetWithDetails(long id)
         {
             try
@@ -52,7 +62,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpPost]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> Create([FromBody] OrderRequestDto request)
         {
             try
@@ -68,7 +78,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpPut("{id}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> Update(long id, [FromBody] OrderRequestDto request)
         {
             try
@@ -82,7 +92,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpDelete("{id}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> Delete(long id)
         {
             try
@@ -96,7 +106,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpGet("seller-requests/{sellerCompanyId}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
         public async Task<IActionResult> GetSellerRequests(long sellerCompanyId)
         {
             try
@@ -110,7 +120,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpPost("submit-bulk-quote")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
         public async Task<IActionResult> SubmitBulkQuote([FromBody] SubmitBulkQuoteRequest req)
         {
             try
@@ -129,7 +139,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpGet("sent-quotations/{sellerCompanyId}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
         public async Task<IActionResult> GetSentQuotations(long sellerCompanyId)
         {
             try
@@ -143,7 +153,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpGet("buyer-dashboard/{buyerCompanyId}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> GetBuyerDashboard(long buyerCompanyId)       
         
         {
@@ -158,7 +168,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpPost("buyer-approve-quote/{quoteId}/{buyerCompanyId}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> ApproveQuote(long quoteId, long buyerCompanyId)
         {
             try
@@ -170,7 +180,7 @@ namespace Marketplace.Api.Controllers
             catch (Exception ex) { return StatusCode(500, ex.Message); }
         }
         [HttpPost("buyer-reject-quote/{quoteId}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> RejectQuote(long quoteId)
         {
             try
@@ -181,7 +191,7 @@ namespace Marketplace.Api.Controllers
             catch (Exception ex) { return StatusCode(500, ex.Message); }
         }
         [HttpGet("seller-confirmed")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
         public async Task<IActionResult> GetSellerConfirmedOrders()
         {
             try
@@ -199,7 +209,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpGet("buyer-confirmed/{buyerCompanyId}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> GetBuyerConfirmedOrders(long buyerCompanyId)
         {
             try
@@ -214,7 +224,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpPost("update-status/{orderId}/{status}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
         public async Task<IActionResult> UpdateOrderStatus(long orderId, string status)
         {
             try
@@ -227,6 +237,98 @@ namespace Marketplace.Api.Controllers
                 await _orderService.UpdateOrderStatusTrackAsync(orderId, status);
 
                 return Ok(new { success = true, message = "Order Status Updated" });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost("buyer-custom-request")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        public async Task<IActionResult> CreateBuyerCustomRequest([FromBody] BuyerCustomRequestDto req)
+        {
+            try
+            {
+                if (req == null || req.Items == null || !req.Items.Any())
+                    return BadRequest(new { success = false, message = "At least one item is required." });
+
+                var buyerClaim = HttpContext.User.GetClaimValue("company_id");
+                if (long.TryParse(buyerClaim, out var cid) && cid > 0)
+                    req.BuyerCompanyId = cid;
+
+                var requestId = await _orderService.CreateBuyerCustomRequestAsync(req);
+                return Ok(new { success = true, requestId, message = "Custom request sent to seller for approval." });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpGet("seller-custom-requests")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
+        public async Task<IActionResult> GetSellerCustomRequests()
+        {
+            try
+            {
+                long sellerCompanyId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id"));
+                var list = await _orderService.GetSellerCustomRequestsAsync(sellerCompanyId);
+                return Ok(new { success = true, data = list });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        public class ApproveCustomRequestPayload
+        {
+            public decimal? DeliveryCharge { get; set; }
+        }
+
+        [HttpPost("seller-custom-request/{requestId}/approve")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
+        public async Task<IActionResult> ApproveSellerCustomRequest(long requestId, [FromBody] ApproveCustomRequestPayload? payload = null)
+        {
+            try
+            {
+                long sellerCompanyId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id"));
+                var ok = await _orderService.ApproveBuyerCustomRequestAsync(requestId, sellerCompanyId, payload?.DeliveryCharge);
+                if (!ok) return NotFound(new { success = false, message = "Request not found." });
+                return Ok(new { success = true, message = "Custom request approved and order confirmed." });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost("seller-custom-request/{requestId}/reject")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
+        public async Task<IActionResult> RejectSellerCustomRequest(long requestId)
+        {
+            try
+            {
+                long sellerCompanyId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id"));
+                var ok = await _orderService.RejectBuyerCustomRequestAsync(requestId, sellerCompanyId);
+                if (!ok) return NotFound(new { success = false, message = "Request not found." });
+                return Ok(new { success = true, message = "Custom request rejected." });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpGet("admin-transactions")]
+        [AuthorizeRoles(CompanyTypes = "ADMIN", Roles = "admin")]
+        public async Task<IActionResult> GetAdminTransactions()
+        {
+            try
+            {
+                var result = await _orderService.GetAdminTransactionsAsync();
+                return Ok(new { success = true, data = result });
             }
             catch (Exception ex)
             {

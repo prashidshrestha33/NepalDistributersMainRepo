@@ -2,13 +2,13 @@ importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js'
 importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging-compat.js');
 
 const firebaseConfig = {
-  apiKey: "AIzaSyD_Oxy7Hx8ray5bH-pg7xApsBXdxA08oEo",
-  authDomain: "pushnotification-e8fcf.firebaseapp.com",
-  projectId: "pushnotification-e8fcf",
-  storageBucket: "pushnotification-e8fcf.firebasestorage.app",
-  messagingSenderId: "792555782680",
-  appId: "1:792555782680:web:c088c78d5a5adfa649b96d",
-  measurementId: "G-2E1YFY5QFQ"
+  apiKey: "AIzaSyCRJKZyJioysAUkE_vdT9pwMTpoDyL8454",
+  authDomain: "nepaldesc.firebaseapp.com",
+  projectId: "nepaldesc",
+  storageBucket: "nepaldesc.firebasestorage.app",
+  messagingSenderId: "645452779517",
+  appId: "1:645452779517:web:992c60059f644eb84c5394",
+  measurementId: "G-93K9BCR347"
 };
 
 firebase.initializeApp(firebaseConfig);

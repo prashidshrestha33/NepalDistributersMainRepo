@@ -43,6 +43,14 @@ namespace Marketplace.Model.Models
     {
         public long QuoteId { get; set; }
         public string QuoteNumber { get; set; }
+        public long? OrderId { get; set; }
+        public string? OrderNumber { get; set; }
+        public DateTimeOffset? OrderCreatedAt { get; set; }
+        public long? QuoteItemId { get; set; }
+        public long? ProductId { get; set; }
+        public string? QuoteStatus { get; set; }
+        public DateTimeOffset? QuoteCreatedAt { get; set; }
+        public long? QuotedBy { get; set; }
         public string ShippingAddress { get; set; }
         public string ProductName { get; set; }
         public string ProductImageUrl { get; set; }
@@ -52,6 +60,51 @@ namespace Marketplace.Model.Models
         public decimal TotalAmount { get; set; }
         public string Status { get; set; }
         public DateTimeOffset CreatedAt { get; set; }
+    }
+
+    public class BuyerCustomRequestItemInput
+    {
+        public long ProductId { get; set; }
+        public string? ProductName { get; set; }
+        public decimal Quantity { get; set; }
+        public decimal UnitRate { get; set; }
+    }
+
+    public class BuyerCustomRequestDto
+    {
+        public long QuoteId { get; set; }
+        public long OrderId { get; set; }
+        public long BuyerCompanyId { get; set; }
+        public string? Notes { get; set; }
+        public List<BuyerCustomRequestItemInput> Items { get; set; } = new();
+    }
+
+    public class BuyerCustomRequestItemViewDto
+    {
+        public long Id { get; set; }
+        public long RequestId { get; set; }
+        public long ProductId { get; set; }
+        public string ProductName { get; set; } = "";
+        public decimal RequestedQuantity { get; set; }
+        public decimal UnitRate { get; set; }
+        public decimal LineTotal { get; set; }
+    }
+
+    public class BuyerCustomRequestViewDto
+    {
+        public long RequestId { get; set; }
+        public long QuoteId { get; set; }
+        public string? QuoteNumber { get; set; }
+        public long OrderId { get; set; }
+        public string? OrderNumber { get; set; }
+        public long BuyerCompanyId { get; set; }
+        public string? BuyerCompanyName { get; set; }
+        public long SellerCompanyId { get; set; }
+        public string Status { get; set; } = "pending_seller_approval";
+        public decimal DeliveryCharge { get; set; }
+        public string? Notes { get; set; }
+        public DateTimeOffset CreatedAt { get; set; }
+        public List<BuyerCustomRequestItemViewDto> Items { get; set; } = new();
     }
 
 

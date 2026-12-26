@@ -16,7 +16,8 @@ namespace Marketpalce.Repository.Repositories.ComponyRepo
         Task<(int totalRows, List<string> emails)> ApproveCompanyAsync(
      long companyId,
      string approveFg,
-     string rejectComment);
+     string rejectComment,
+     DateTime? suspendTs = null);
 
         Task<CompanyDetailDto?> GetCompanyDetailAsync(long companyId);
         Task<bool> UpdateCompanyFieldAsync(UpdateCompanyFieldRequest request);
@@ -24,5 +25,9 @@ namespace Marketpalce.Repository.Repositories.ComponyRepo
 
         Task<long> UpdateCompanyAsync(Company company);
         Task ClearCompanyCategoriesAsync(long companyId);
+        Task<List<long>> GetAssignedCategoryIdsAsync(long companyId);
+        Task<(string OrderFlowMode, List<string> AccessTypes)> GetOrderAccessAsync(long companyId);
+        Task SaveOrderAccessAsync(long companyId, string orderFlowMode, List<string> accessTypes);
+        Task<int> AddCompanyCreditsAsync(long companyId, int amount);
     }
 }

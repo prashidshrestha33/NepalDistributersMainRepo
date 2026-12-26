@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import Swal from 'sweetalert2';
 import { CompanyService } from '../../../../services/management/company.service';
 import type { company, Category, ApproveCompanyRequest, StaticValue } from '../../../../services/management/company.service';
 import { environment } from '../../../../../../environments/environment';
@@ -11,15 +12,49 @@ import { UiService } from '../../../../../../app/ui.service';
 
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../../../services/auth.service';
+import { UserFormComponent } from '../../users/form/user-form.component';
+import { CatagoryDynamicComponent } from '../../../CustomComponents/CatagoryDynamic/catagory-dynamic.component';
+import { CategoryDynamicMultiComponent } from '../../../CustomComponents/CatagoryDynamicMulti/catagory-dynamic-multi.component';
+import { RegisterCompanyFormComponent } from '../../../auth/register-company-form/register-company-form.component';
+import { SignupFormComponent } from '../../../auth/signup-form/signup-form.component';
+import { FormDataService } from '../../../../services/form-data.service';
+import { SignupFlowService } from '../../../../services/signup-flow.service';
 
 @Component({
   selector: 'app-company',
   standalone: true,
-  imports: [CommonModule, FormsModule, LightboxModule, SafeHtmlPipe, NgSelectModule],
+  imports: [CommonModule, FormsModule, LightboxModule, SafeHtmlPipe, NgSelectModule, UserFormComponent, CatagoryDynamicComponent, CategoryDynamicMultiComponent, RegisterCompanyFormComponent, SignupFormComponent],
   templateUrl: './company.component.html',
   styleUrls: ['./company.component.css']
 })
 export class CompanyComponent implements OnInit {
+  showAddCompanyModal = false;
+  addCompanyStep: 1 | 2 = 1;
+  viewMode: 'grid' | 'list' = 'grid';
+  dynamicPickedCategoryId: number = 0;
+  showAddUserModal = false;
+  addUserCompanyId: number | null = null;
+  // Order Access Config Modal
+  showOrderAccessModal = false;
+  orderAccessCompanyId: number | null = null;
+  orderAccessCompanyName = '';
+  orderAccessCompanyType = '';
+  orderFlowMode: 'H' | 'C' = 'H';
+  selectedOrderAccessTypes: string[] = [];
+  availableOrderAccessTypes: string[] = [];
+  savingOrderAccess = false;
+  addUserCompanyName = '';
+  showCategoryAssignModal = false;
+  categoryAssignCompanyId: number | null = null;
+  categoryAssignCompanyName = '';
+  initialAssignedCategoryIds: number[] = [];
+  savingCategories = false;
+  showSuspendModal = false;
+  suspendCompanyId: number | null = null;
+  suspendCompanyName = '';
+  suspendReason = '';
+  suspendUntil = '';
+  suspendingCompany = false;
   company: company[] = [];
   StaticValue: StaticValue[] = [];
   selectedStaticValueId: string = '';
@@ -68,13 +103,24 @@ export class CompanyComponent implements OnInit {
   constructor(private ui: UiService, private CompanyService: CompanyService, private lightbox: Lightbox,
     private route: ActivatedRoute,
     private router: Router,
-    private authService: AuthService
+    private authService: AuthService,
+    private formDataService: FormDataService,
+    private signupFlow: SignupFlowService
   ) { }
 
   isAdmin = false;
+  statusFilter: string = 'all';
+  typeFilter: string = '';
 
   ngOnInit() {
     this.checkPermissions();
+    this.route.queryParams.subscribe(params => {
+      this.statusFilter = (params['status'] || 'all').toLowerCase();
+      this.typeFilter = (params['type'] || '').toLowerCase();
+      if (this.company.length > 0) {
+        this.onSearch();
+      }
+    });
     this.loadCompanys();
     this.loadCategories();
     this.getStaticValuesrole();
@@ -226,7 +272,12 @@ export class CompanyComponent implements OnInit {
     });
   }
   openApprovestep1Modal(fg: string) {
-    this.isreject = fg == "a" ? false : true;
+    if (fg === 'a') {
+      this.isreject = false;
+      this.confirmApprove();
+      return;
+    }
+    this.isreject = true;
     this.showApproveModal = false;
     this.showApproveModal1 = true;
   }
@@ -244,8 +295,12 @@ export class CompanyComponent implements OnInit {
     if (!this.selectedCompanyId) return;
 
 
+    const approvedId = this.selectedCompanyId;
+    const approvedName = this.companylst?.name || '';
+    const wasApprove = !this.isreject;
+
     const approveCompanyRequest: ApproveCompanyRequest = {
-      companyId: this.selectedCompanyId,
+      companyId: approvedId,
       assignCategory: this.isreject
         ? ''
         : this.selectedCategoryIds.join(','),
@@ -256,11 +311,145 @@ export class CompanyComponent implements OnInit {
       next: () => {
         this.closeApproveModal();
         this.loadCompanys();
+        if (wasApprove) {
+          this.openCategoryAssignModal(approvedId, approvedName);
+        }
       },
       error: (err) => {
         console.error('Failed to approve Company:', err);
         this.error = 'Failed to approve Company. Please try again.';
         this.closeApproveModal();
+      }
+    });
+  }
+
+  // ===================== CATEGORY ASSIGN MODAL =====================
+  openCategoryAssignModal(companyId: number, companyName: string): void {
+    this.categoryAssignCompanyId = companyId;
+    this.categoryAssignCompanyName = companyName;
+    this.selectedCategoryIds = [];
+    this.initialAssignedCategoryIds = [];
+    this.dynamicPickedCategoryId = 0;
+    this.updateDisabledCategories();
+    this.showCategoryAssignModal = true;
+
+    this.CompanyService.getAssignedCategories(companyId).subscribe({
+      next: (ids: number[]) => {
+        const parsed = (ids || []).map(Number);
+        this.initialAssignedCategoryIds = parsed;
+        this.selectedCategoryIds = [...parsed];
+      },
+      error: () => {
+        this.initialAssignedCategoryIds = [];
+        this.selectedCategoryIds = [];
+      }
+    });
+  }
+
+  onMultiCategoriesChanged(ids: number[]): void {
+    this.selectedCategoryIds = (ids || []).map(Number);
+  }
+
+  onDynamicCategoryPicked(catId: number): void {
+    this.dynamicPickedCategoryId = catId ? Number(catId) : 0;
+  }
+
+  addDynamicCategory(): void {
+    if (!this.dynamicPickedCategoryId) return;
+    if (!this.selectedCategoryIds.includes(this.dynamicPickedCategoryId)) {
+      this.selectedCategoryIds = [...this.selectedCategoryIds, this.dynamicPickedCategoryId];
+      this.onCategoryChange();
+    }
+  }
+
+  removeAssignedCategory(catId: number): void {
+    this.selectedCategoryIds = this.selectedCategoryIds.filter(id => id !== catId);
+    this.onCategoryChange();
+  }
+
+  getCategoryPathLabel(catId: number): string {
+    const findPath = (cats: Category[], trail: string[] = []): string[] | null => {
+      for (const cat of cats) {
+        const nextTrail = [...trail, cat.name];
+        if (Number(cat.id) === Number(catId)) return nextTrail;
+        if (cat.children && cat.children.length > 0) {
+          const found = findPath(cat.children, nextTrail);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    const path = findPath(this.categories);
+    return path && path.length > 0 ? path.join(' > ') : `Category #${catId}`;
+  }
+
+  closeCategoryAssignModal(): void {
+    this.showCategoryAssignModal = false;
+    this.categoryAssignCompanyId = null;
+    this.categoryAssignCompanyName = '';
+  }
+
+  saveAssignedCategories(): void {
+    if (!this.categoryAssignCompanyId) return;
+    this.savingCategories = true;
+    this.CompanyService.saveAssignedCategories(this.categoryAssignCompanyId, this.selectedCategoryIds).subscribe({
+      next: () => {
+        this.savingCategories = false;
+        this.closeCategoryAssignModal();
+        this.successMessage2 = 'Assigned categories updated successfully.';
+        this.successModal2 = true;
+      },
+      error: (err) => {
+        this.savingCategories = false;
+        console.error('Failed to save categories:', err);
+        this.error = 'Failed to save assigned categories. Please try again.';
+      }
+    });
+  }
+
+  // ===================== SUSPEND MODAL =====================
+  openSuspendModal(companyId: number, companyName: string): void {
+    this.suspendCompanyId = companyId;
+    this.suspendCompanyName = companyName;
+    this.suspendReason = '';
+    this.suspendUntil = '';
+    this.showSuspendModal = true;
+  }
+
+  closeSuspendModal(): void {
+    this.showSuspendModal = false;
+    this.suspendCompanyId = null;
+    this.suspendCompanyName = '';
+  }
+
+  confirmSuspend(): void {
+    if (!this.suspendCompanyId) return;
+    if (!this.suspendReason.trim()) {
+      alert('Please enter a reason for suspension.');
+      return;
+    }
+
+    this.suspendingCompany = true;
+    const req: ApproveCompanyRequest = {
+      companyId: this.suspendCompanyId,
+      approveFg: 'S',
+      rejectComment: this.suspendReason.trim(),
+      suspendTs: this.suspendUntil ? new Date(this.suspendUntil).toISOString() : null,
+      assignCategory: ''
+    };
+
+    this.CompanyService.ApproveCompany(req).subscribe({
+      next: () => {
+        this.suspendingCompany = false;
+        this.closeSuspendModal();
+        this.loadCompanys();
+        this.successMessage2 = 'Company suspended successfully.';
+        this.successModal2 = true;
+      },
+      error: (err) => {
+        this.suspendingCompany = false;
+        console.error('Failed to suspend Company:', err);
+        this.error = 'Failed to suspend Company. Please try again.';
       }
     });
   }
@@ -271,10 +460,7 @@ export class CompanyComponent implements OnInit {
     this.CompanyService.getCompanys().subscribe({
       next: (data: company[]) => {
         this.company = data;
-        this.filteredCompany = data;
-        this.applySort();
-        this.currentPage = 1;
-        this.updatePagination();
+        this.onSearch();
         this.loading = false;
       },
       error: (err) => {
@@ -287,11 +473,20 @@ export class CompanyComponent implements OnInit {
 
   onSearch() {
     const term = this.searchTerm.toLowerCase();
-    this.filteredCompany = this.company.filter(c =>
-      (c.name?.toLowerCase().includes(term) ?? false) ||
-      (c.email?.toLowerCase().includes(term) ?? false) ||
-      (c.mobilePhone?.toLowerCase().includes(term) ?? false)
-    );
+    this.filteredCompany = this.company.filter(c => {
+      const matchesTerm = !term ||
+        (c.name?.toLowerCase().includes(term) ?? false) ||
+        (c.email?.toLowerCase().includes(term) ?? false) ||
+        (c.mobilePhone?.toLowerCase().includes(term) ?? false);
+      const matchesStatus = this.statusFilter !== 'suspended'
+        || (c.approveFg || '').toUpperCase() === 'S';
+      const ct = (c.companyType || '').toLowerCase().trim();
+      const matchesType = !this.typeFilter
+        || (this.typeFilter === 'dealer'
+          ? ['dealer', 'diller', 'distributor', 'distributer'].includes(ct)
+          : ct === this.typeFilter);
+      return matchesTerm && matchesStatus && matchesType;
+    });
     this.applySort();
     this.currentPage = 1;
     this.updatePagination();
@@ -378,5 +573,156 @@ export class CompanyComponent implements OnInit {
   openUsersList(companyId: number): void {
     // Navigate to the user list page for the given company
     this.router.navigate(['/users'], { queryParams: { companyId } });
+  }
+  openAddUserModal(companyId: number, companyName: string): void {
+    this.addUserCompanyId = companyId;
+    this.addUserCompanyName = companyName;
+    this.showAddUserModal = true;
+  }
+
+  openAddCompanyModal(): void {
+    this.formDataService.clearAll();
+    this.signupFlow.clear();
+    localStorage.removeItem('socialUser');
+    this.addCompanyStep = 1;
+    this.showAddCompanyModal = true;
+  }
+
+  closeAddCompanyModal(): void {
+    this.showAddCompanyModal = false;
+    this.addCompanyStep = 1;
+  }
+
+  onAddCompanyComplete(): void {
+    this.closeAddCompanyModal();
+    this.loadCompanys();
+  }
+
+  // ===================== ADD CREDIT =====================
+  async openAddCreditModal(comp: company): Promise<void> {
+    if (!comp.id) return;
+    const { value: amountStr } = await Swal.fire({
+      title: `Add Credit — ${comp.name}`,
+      text: `Current Credits: ${comp.credits ?? 0}. Enter credits to add:`,
+      input: 'number',
+      inputAttributes: { min: '1', step: '1' },
+      inputPlaceholder: 'e.g. 10',
+      showCancelButton: true,
+      confirmButtonColor: '#0d9488',
+      cancelButtonColor: '#64748b',
+      confirmButtonText: 'Continue',
+      inputValidator: (value) => {
+        if (!value || Number(value) <= 0 || !Number.isInteger(Number(value))) {
+          return 'Please enter a valid positive whole number.';
+        }
+        return null;
+      }
+    });
+
+    if (!amountStr) return;
+    const amount = Number(amountStr);
+
+    const confirmRes = await Swal.fire({
+      title: 'Are you sure?',
+      text: `Add ${amount} credit(s) to ${comp.name}? New balance will be ${(comp.credits ?? 0) + amount}.`,
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#0d9488',
+      cancelButtonColor: '#64748b',
+      confirmButtonText: 'Yes, Add Credit'
+    });
+
+    if (!confirmRes.isConfirmed) return;
+
+    this.CompanyService.addCompanyCredits(comp.id, amount).subscribe({
+      next: (res: any) => {
+        comp.credits = res?.credits ?? ((comp.credits ?? 0) + amount);
+        Swal.fire({
+          title: 'Credits Added!',
+          text: `${comp.name} now has ${comp.credits} credits.`,
+          icon: 'success',
+          confirmButtonColor: '#0d9488'
+        });
+      },
+      error: (err) => {
+        console.error(err);
+        Swal.fire('Error', 'Failed to add credits.', 'error');
+      }
+    });
+  }
+
+  // ===================== ORDER ACCESS CONFIG =====================
+  getLowerHierarchyTypes(companyType?: string): string[] {
+    const t = (companyType || '').toLowerCase().trim();
+    if (t === 'wholesaler') return ['Retailer'];
+    if (t === 'distributor' || t === 'distributer' || t === 'dealer') return ['Retailer', 'Wholesaler'];
+    if (t === 'manufacturer') return ['Retailer', 'Wholesaler', 'Distributor', 'Dealer'];
+    return [];
+  }
+
+  openOrderAccessModal(comp: company): void {
+    if (!comp.id) return;
+    this.orderAccessCompanyId = comp.id;
+    this.orderAccessCompanyName = comp.name || '';
+    this.orderAccessCompanyType = comp.companyType || '';
+    this.availableOrderAccessTypes = this.getLowerHierarchyTypes(comp.companyType);
+    this.orderFlowMode = 'H';
+    this.selectedOrderAccessTypes = [];
+    this.showOrderAccessModal = true;
+
+    this.CompanyService.getOrderAccess(comp.id).subscribe({
+      next: (res: any) => {
+        this.orderFlowMode = (res?.orderFlowMode || 'H').toUpperCase() === 'C' ? 'C' : 'H';
+        this.selectedOrderAccessTypes = Array.isArray(res?.accessTypes) ? res.accessTypes : [];
+      },
+      error: (err) => console.error('Failed to load order access config:', err)
+    });
+  }
+
+  toggleOrderAccessType(type: string, checked: boolean): void {
+    if (checked) {
+      if (!this.selectedOrderAccessTypes.includes(type)) {
+        this.selectedOrderAccessTypes = [...this.selectedOrderAccessTypes, type];
+      }
+    } else {
+      this.selectedOrderAccessTypes = this.selectedOrderAccessTypes.filter(x => x !== type);
+    }
+  }
+
+  closeOrderAccessModal(): void {
+    this.showOrderAccessModal = false;
+    this.orderAccessCompanyId = null;
+  }
+
+  saveOrderAccess(): void {
+    if (!this.orderAccessCompanyId) return;
+    if (this.orderFlowMode === 'C' && this.selectedOrderAccessTypes.length === 0) {
+      Swal.fire('Select Access', 'Please select at least one lower-hierarchy company type for Custom mode.', 'warning');
+      return;
+    }
+
+    this.savingOrderAccess = true;
+    this.CompanyService.saveOrderAccess(
+      this.orderAccessCompanyId,
+      this.orderFlowMode,
+      this.orderFlowMode === 'C' ? this.selectedOrderAccessTypes : []
+    ).subscribe({
+      next: () => {
+        this.savingOrderAccess = false;
+        this.closeOrderAccessModal();
+        this.loadCompanys();
+        Swal.fire({
+          title: 'Saved!',
+          text: 'Order hierarchy / access configuration updated.',
+          icon: 'success',
+          confirmButtonColor: '#0d9488'
+        });
+      },
+      error: (err) => {
+        this.savingOrderAccess = false;
+        console.error(err);
+        Swal.fire('Error', 'Failed to save order access configuration.', 'error');
+      }
+    });
   }
 }

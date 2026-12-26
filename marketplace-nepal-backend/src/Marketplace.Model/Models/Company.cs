@@ -28,6 +28,8 @@ namespace Marketplace.Models
         public DateTime? ApproveTs { get; set; }
         public string ApproveFg { get; set; }
         public string RejectComment { get; set; }
+        public string OrderFlowMode { get; set; } = "H";
+        public List<string> OrderAccessTypes { get; set; } = new();
 
         public List<long> AssignedCategoryIds { get; set; } = new();
     }

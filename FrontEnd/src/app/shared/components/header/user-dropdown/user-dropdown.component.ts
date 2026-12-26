@@ -7,6 +7,9 @@ import { AuthService } from '../../../services/auth.service';
 import { InactivityService } from '../../../services/inactivity.service';
 import { UiService } from '../../../../../app/ui.service';
 import { CompanyService } from '../../../services/management/company.service';
+import { EncryptionService } from '../../../services/encryption.service';
+import * as QRCode from 'qrcode';
+import Swal from 'sweetalert2';
 @Component({
   selector: 'app-user-dropdown',
   templateUrl: './user-dropdown.component.html',
@@ -22,12 +25,17 @@ export class UserDropdownComponent implements OnInit {
   credits: number | null = null;
   companyType: string = '';
   role: string = '';
+  showQrModal = false;
+  qrCodeDataUrl: string = '';
+  shareableCreditUrl: string = '';
+  copiedLink = false;
 
   constructor(
     private authService: AuthService,
     private inactivityService: InactivityService,
     private ui: UiService,
-    private companyService: CompanyService
+    private companyService: CompanyService,
+    private encryptionService: EncryptionService
   ) {
     this.loadUserData();
   }
@@ -99,6 +107,72 @@ export class UserDropdownComponent implements OnInit {
 
   closeDropdown() {
     this.isOpen = false;
+  }
+
+  async openRequestCreditQr() {
+    this.closeDropdown();
+    const payload = {
+      companyId: this.catalogId || 0,
+      userId: this.UserId || 0,
+      email: this.userEmail,
+      userName: this.userName,
+      ts: Date.now()
+    };
+    const encrypted = this.encryptionService.encrypt(payload);
+    this.shareableCreditUrl = `${window.location.origin}/credit-request?data=${encodeURIComponent(encrypted)}`;
+    this.copiedLink = false;
+    try {
+      this.qrCodeDataUrl = await QRCode.toDataURL(this.shareableCreditUrl, { width: 240, margin: 2 });
+    } catch (err) {
+      console.error('QR generation failed:', err);
+      this.qrCodeDataUrl = '';
+    }
+
+    const result = await Swal.fire({
+      title: 'Request Credits',
+      html: `
+        <p style="font-size:12px;color:#64748b;margin:0 0 14px;">
+          Scan this QR code with your mobile phone to pay via Fpay and upload your receipt.
+        </p>
+        ${this.qrCodeDataUrl
+          ? `<div style="display:inline-block;padding:12px;border-radius:16px;border:1px solid #e2e8f0;background:#fff;margin-bottom:8px;">
+               <img src="${this.qrCodeDataUrl}" alt="Request Credit QR" style="width:210px;height:210px;display:block;margin:0 auto;" />
+             </div>`
+          : ''}
+      `,
+      showCancelButton: true,
+      showDenyButton: true,
+      confirmButtonText: 'Open Page',
+      denyButtonText: 'Copy Link',
+      cancelButtonText: 'Close',
+      confirmButtonColor: '#0d9488',
+      denyButtonColor: '#334155',
+      width: 400
+    });
+
+    if (result.isConfirmed) {
+      window.open(this.shareableCreditUrl, '_blank');
+    } else if (result.isDenied) {
+      this.copyCreditLink();
+      Swal.fire({
+        icon: 'success',
+        title: 'Link Copied',
+        text: 'Credit request link copied to clipboard.',
+        timer: 1600,
+        showConfirmButton: false
+      });
+    }
+  }
+
+  closeQrModal() {
+    this.showQrModal = false;
+  }
+
+  copyCreditLink() {
+    if (!this.shareableCreditUrl) return;
+    navigator.clipboard?.writeText(this.shareableCreditUrl);
+    this.copiedLink = true;
+    setTimeout(() => (this.copiedLink = false), 2500);
   }
 
   logout() {

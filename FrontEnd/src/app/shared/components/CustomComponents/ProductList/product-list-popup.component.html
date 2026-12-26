@@ -29,29 +29,36 @@
             <div class="category-item" 
                  [class.active-cat]="selectedCategoryId === null" 
                  (click)="selectCategory(null)">
-              All Items
+              <span>All Items</span>
             </div>
-            
-            <div *ngFor="let cat of categories" class="category-group">
-              <div class="category-item parent-cat" 
-                   [class.active-cat]="selectedCategoryId === cat.id" 
-                   (click)="selectCategory(cat.id)">
-                <span>{{ cat.name }}</span>
-                <button *ngIf="cat.children && cat.children.length > 0" 
-                        class="expand-arrow" 
-                        (click)="toggleCategoryExpand(cat.id, $event)">
-                  {{ isCategoryExpanded(cat.id) ? '▲' : '▼' }}
-                </button>
-              </div>
-              <div *ngIf="cat.children && cat.children.length > 0 && isCategoryExpanded(cat.id)" class="sub-category-list">
-                <div *ngFor="let sub of cat.children" 
-                     class="category-item sub-cat" 
-                     [class.active-cat]="selectedCategoryId === sub.id" 
-                     (click)="selectCategory(sub.id)">
-                  {{ sub.name }}
+
+            <ng-template #catTreeTpl let-nodes let-level="level">
+              <div *ngFor="let cat of nodes" class="category-group">
+                <div class="category-item"
+                     [ngClass]="level === 0 ? 'parent-cat' : 'sub-cat'"
+                     [class.active-cat]="selectedCategoryId === cat.id"
+                     (click)="selectCategory(cat.id)">
+                  <span class="truncate">{{ cat.name }}</span>
+                  <button *ngIf="cat.children && cat.children.length > 0"
+                          type="button"
+                          class="expand-arrow"
+                          [attr.aria-label]="isCategoryExpanded(cat.id) ? 'Collapse' : 'Expand'"
+                          (click)="toggleCategoryExpand(cat.id, $event)">
+                    <svg class="h-3.5 w-3.5 transition-transform duration-150"
+                         [class.rotate-90]="isCategoryExpanded(cat.id)"
+                         fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                </div>
+                <div *ngIf="cat.children && cat.children.length > 0 && isCategoryExpanded(cat.id)"
+                     class="sub-category-list">
+                  <ng-container *ngTemplateOutlet="catTreeTpl; context: { $implicit: cat.children, level: level + 1 }"></ng-container>
                 </div>
               </div>
-            </div>
+            </ng-template>
+
+            <ng-container *ngTemplateOutlet="catTreeTpl; context: { $implicit: categories, level: 0 }"></ng-container>
           </div>
 
           <!-- Can't Find It Card -->
@@ -87,14 +94,21 @@
                   <div class="product-details">
                     <h4 class="product-card-title">{{ p.name }}</h4>
                     <div class="badge-row">
-                      <span class="category-badge">{{ getCategoryName(p.categoryId) | uppercase }}</span>
+                      <span class="category-badge">{{ getCategoryName(p.categoryId, p.categoryName) | uppercase }}</span>
                       <span class="sku-label" *ngIf="p.sku">SKU: {{ p.sku }}</span>
                     </div>
                   </div>
                 </div>
                 <div class="card-right">
-                  <button *ngIf="!selectedItemsMap.has(p.id)" class="btn-add-product" (click)="toggleSelection(p)">+ Add</button>
-                  <button *ngIf="selectedItemsMap.has(p.id)" class="btn-added-product" (click)="toggleSelection(p)">✓ Added</button>
+                  <ng-container *ngIf="isProductApproved(p); else notApprovedBadge">
+                    <button *ngIf="!selectedItemsMap.has(p.id)" class="btn-add-product" (click)="toggleSelection(p)">+ Add</button>
+                    <button *ngIf="selectedItemsMap.has(p.id)" class="btn-added-product" (click)="toggleSelection(p)">✓ Added</button>
+                  </ng-container>
+                  <ng-template #notApprovedBadge>
+                    <span class="inline-flex items-center rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-bold text-amber-700">
+                      Not Approved
+                    </span>
+                  </ng-template>
                 </div>
               </div>
             </div>
@@ -142,8 +156,37 @@
             <label class="form-label">Expected Quantity & Unit</label>
             <div class="qty-unit-group">
               <input type="number" [(ngModel)]="customProduct.quantity" min="1" class="form-input qty-input-field">
-              <input type="text" [(ngModel)]="customProduct.unit" placeholder="pcs" class="form-input unit-input-field">
+              <select [(ngModel)]="customProduct.unit" class="form-input unit-input-field">
+                <option value="" disabled>Unit...</option>
+                <option *ngFor="let u of units" [value]="u.staticValueKey">{{ u.staticValueKey }}</option>
+              </select>
             </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Category <span class="required">*</span></label>
+          <app-category-dynamic
+            [initialCategoryId]="customProduct.categoryId || undefined"
+            [fallbackCategories]="categories"
+            (categorySelected)="onCustomCategoryChosen($event)">
+          </app-category-dynamic>
+        </div>
+
+        <div class="form-row-grid">
+          <div class="form-group flex-1">
+            <label class="form-label">Brand <span class="required">*</span></label>
+            <select [(ngModel)]="customProduct.brandId" class="form-input">
+              <option [ngValue]="0" disabled>Select brand...</option>
+              <option *ngFor="let b of brands" [ngValue]="b.staticId">{{ b.staticValueKey }}</option>
+            </select>
+          </div>
+          <div class="form-group flex-1">
+            <label class="form-label">Manufacturer <span class="required">*</span></label>
+            <select [(ngModel)]="customProduct.manufacturerId" class="form-input">
+              <option [ngValue]="0" disabled>Select manufacturer...</option>
+              <option *ngFor="let m of manufactures" [ngValue]="m.staticId">{{ m.staticValueKey }}</option>
+            </select>
           </div>
         </div>
 
@@ -175,7 +218,7 @@
       <div class="popup-footer custom-footer-actions">
         <button class="btn-cancel-custom" (click)="closeCustomRequestForm()">Cancel</button>
         <button class="btn-submit-custom" 
-                [disabled]="!customProduct.name || submittingCustom" 
+                [disabled]="!customProduct.name || !customProduct.categoryId || !customProduct.brandId || !customProduct.manufacturerId || submittingCustom" 
                 (click)="addCustomRequest()">
           {{ submittingCustom ? 'Adding...' : 'Add to Quotation Request' }}
         </button>

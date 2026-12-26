@@ -32,8 +32,9 @@ export interface company {
 export interface ApproveCompanyRequest {
   companyId: number;
   assignCategory?: string;
-  approveFg?: 'Y' | 'N';
+  approveFg?: 'Y' | 'N' | 'S';
   rejectComment?: string;
+  suspendTs?: string | null;
 }
 
 export interface StaticValue {
@@ -209,6 +210,86 @@ export class CompanyService {
     );
   }
 
+  getAssignedCategories(companyId: number): Observable<number[]> {
+    return this.apiGateway.get<any>(
+      `${environment.apiBaseUrl}/api/Companies/${companyId}/categories`,
+      { requiresAuth: true }
+    ).pipe(
+      map((res: any) => {
+        const arr = Array.isArray(res) ? res : (res?.result || res?.data || []);
+        return Array.isArray(arr) ? arr.map((x: any) => Number(x)) : [];
+      })
+    );
+  }
+
+  saveAssignedCategories(companyId: number, categoryIds: number[]): Observable<any> {
+    return this.apiGateway.post<any>(
+      `${environment.apiBaseUrl}/api/Companies/${companyId}/categories`,
+      { categoryIds },
+      { requiresAuth: true }
+    );
+  }
+
+  getOrderAccess(companyId: number): Observable<any> {
+    return this.apiGateway.get<any>(
+      `${environment.apiBaseUrl}/api/Companies/${companyId}/order-access`,
+      { requiresAuth: true }
+    );
+  }
+
+  saveOrderAccess(companyId: number, orderFlowMode: string, accessTypes: string[]): Observable<any> {
+    return this.apiGateway.post<any>(
+      `${environment.apiBaseUrl}/api/Companies/${companyId}/order-access`,
+      { orderFlowMode, accessTypes },
+      { requiresAuth: true }
+    );
+  }
+
+  addCompanyCredits(companyId: number, amount: number): Observable<any> {
+    return this.apiGateway.post<any>(
+      `${environment.apiBaseUrl}/api/Companies/${companyId}/add-credit`,
+      { amount },
+      { requiresAuth: true }
+    );
+  }
+
+  getCreditConfig(): Observable<any> {
+    return this.apiGateway.get<any>(
+      `${environment.apiBaseUrl}/api/CreditRequests/config`,
+      { requiresAuth: false }
+    );
+  }
+
+  submitCreditRequest(formData: FormData): Observable<any> {
+    return this.http.post<any>(
+      `${environment.apiBaseUrl}/api/CreditRequests/submit`,
+      formData
+    );
+  }
+
+  getCreditRequests(): Observable<any> {
+    return this.apiGateway.get<any>(
+      `${environment.apiBaseUrl}/api/CreditRequests`,
+      { requiresAuth: true }
+    );
+  }
+
+  approveCreditRequest(requestId: number, quantity?: number): Observable<any> {
+    return this.apiGateway.post<any>(
+      `${environment.apiBaseUrl}/api/CreditRequests/${requestId}/approve`,
+      { quantity },
+      { requiresAuth: true }
+    );
+  }
+
+  sendCreditIssueMail(requestId: number, subject: string, message: string, toEmail?: string): Observable<any> {
+    return this.apiGateway.post<any>(
+      `${environment.apiBaseUrl}/api/CreditRequests/${requestId}/send-mail`,
+      { subject, message, toEmail },
+      { requiresAuth: true }
+    );
+  }
+
   /* ===================== STATIC & CATEGORY ===================== */
 
   getStaticValuesrole(): Observable<StaticValueCatalog[]> {
@@ -237,15 +318,18 @@ export class CompanyService {
   }
 
   private normalizeCategories(cats: any[]): Category[] {
-    return cats.map((c: any) => ({
-      id: Number(c.id ?? c.Id ?? c.ID),
-      name: c.name ?? c.Name,
-      slug: c.slug ?? c.Slug,
-      parentId: (c.parentId != null && c.parentId !== '') ? Number(c.parentId ?? c.ParentId ?? c.parent_id) : null,
-      depth: c.depth ?? c.Depth ?? 0,
-      activeFlag: c.activeFlag ?? c.ActiveFlag ?? true,
-      children: c.children && Array.isArray(c.children) ? this.normalizeCategories(c.children) : []
-    })) as Category[];
+    return cats.map((c: any) => {
+      const rawParentId = c.parentId ?? c.ParentId ?? c.parent_id;
+      return {
+        id: Number(c.id ?? c.Id ?? c.ID),
+        name: c.name ?? c.Name,
+        slug: c.slug ?? c.Slug,
+        parentId: (rawParentId != null && rawParentId !== '' && Number(rawParentId) !== 0) ? Number(rawParentId) : null,
+        depth: c.depth ?? c.Depth ?? 0,
+        activeFlag: c.activeFlag ?? c.ActiveFlag ?? true,
+        children: c.children && Array.isArray(c.children) ? this.normalizeCategories(c.children) : []
+      };
+    }) as Category[];
   }
 
   private buildTree(flatList: any[]): Category[] {
@@ -273,7 +357,8 @@ export class CompanyService {
 
   getCategoriesparent(parentid: number): Observable<Category[]> {
     return this.apiGateway.getWithResult<Category[]>(
-      `${environment.apiBaseUrl}/api/Product/GetAllCategorybyparentid?parentId=${encodeURIComponent(parentid)}`
+      `${environment.apiBaseUrl}/api/Product/GetAllCategorybyparentid?parentId=${encodeURIComponent(parentid)}`,
+      { requiresAuth: true }
     );
   }
 

@@ -121,7 +121,8 @@ SELECT TOP (1)
   updated_at AS UpdatedAt,
   approve_fg AS ApproveFg,
   CAST(approve_ts AS datetime) AS ApproveTs,
-  reject_comment AS RejectComment
+  reject_comment AS RejectComment,
+  ISNULL(order_flow_mode, 'H') AS OrderFlowMode
 FROM dbo.companies
 WHERE id = @Id;";
 
@@ -154,7 +155,8 @@ WHERE id = @Id;";
     created_at AS CreatedAt,
     updated_at AS UpdatedAt,
     approve_fg AS ApproveFg,
-    CAST(approve_ts AS datetime) AS ApproveTs  
+    CAST(approve_ts AS datetime) AS ApproveTs,
+    ISNULL(order_flow_mode, 'H') AS OrderFlowMode
 FROM dbo.companies
 ORDER BY id 
 OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;";
@@ -239,7 +241,8 @@ END
         public async Task<(int totalRows, List<string> emails)> ApproveCompanyAsync(
      long companyId,
      string approveFg,
-     string rejectComment)
+     string rejectComment,
+     DateTime? suspendTs = null)
         {
             try
             {
@@ -250,14 +253,16 @@ END
             approve_ts = SYSDATETIME(),
             approve_fg = @ApproveFg,
             updated_at = SYSDATETIME(),
-            reject_comment = @RejectComment
+            reject_comment = @RejectComment,
+            suspendts = @SuspendTs
         WHERE id = @CompanyId;";
 
                 var companyRows = await _db.ExecuteAsync(sqlCompany, new
                 {
                     CompanyId = companyId,
                     ApproveFg = approveFg,
-                    RejectComment = rejectComment
+                    RejectComment = rejectComment,
+                    SuspendTs = string.Equals(approveFg, "S", StringComparison.OrdinalIgnoreCase) ? suspendTs : null
                 });
                 // 2️⃣ Update users table
                 const string sqlUsers = @"
@@ -423,6 +428,80 @@ WHERE id = @CompanyId;
         {
             const string sql = "DELETE FROM dbo.companies_category_assigned WHERE company_id = @CompanyId";
             await _db.ExecuteAsync(sql, new { CompanyId = companyId });
+        }
+
+        public async Task<List<long>> GetAssignedCategoryIdsAsync(long companyId)
+        {
+            const string sql = "SELECT category_id FROM dbo.companies_category_assigned WHERE company_id = @CompanyId";
+            return (await _db.QueryAsync<long>(sql, new { CompanyId = companyId })).ToList();
+        }
+
+        private async Task EnsureOrderAccessSchemaAsync()
+        {
+            const string sql = @"
+                IF COL_LENGTH('dbo.Companies', 'order_flow_mode') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.Companies ADD order_flow_mode CHAR(1) NOT NULL CONSTRAINT DF_Companies_OrderFlowMode DEFAULT 'H';
+                END
+                IF OBJECT_ID('dbo.company_order_access', 'U') IS NULL
+                BEGIN
+                    CREATE TABLE dbo.company_order_access (
+                        id BIGINT IDENTITY(1,1) PRIMARY KEY,
+                        company_id BIGINT NOT NULL,
+                        access_company_type NVARCHAR(50) NOT NULL,
+                        created_at DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+                        CONSTRAINT UQ_company_order_access UNIQUE (company_id, access_company_type)
+                    );
+                END";
+            await _db.ExecuteAsync(sql);
+        }
+
+        public async Task<(string OrderFlowMode, List<string> AccessTypes)> GetOrderAccessAsync(long companyId)
+        {
+            await EnsureOrderAccessSchemaAsync();
+            var mode = await _db.ExecuteScalarAsync<string>(
+                "SELECT ISNULL(order_flow_mode, 'H') FROM dbo.companies WHERE id = @CompanyId",
+                new { CompanyId = companyId }) ?? "H";
+
+            var types = (await _db.QueryAsync<string>(
+                "SELECT access_company_type FROM dbo.company_order_access WHERE company_id = @CompanyId ORDER BY id",
+                new { CompanyId = companyId })).ToList();
+
+            return (mode.Trim().ToUpperInvariant(), types);
+        }
+
+        public async Task SaveOrderAccessAsync(long companyId, string orderFlowMode, List<string> accessTypes)
+        {
+            await EnsureOrderAccessSchemaAsync();
+            var normalizedMode = string.Equals(orderFlowMode, "C", StringComparison.OrdinalIgnoreCase) ? "C" : "H";
+
+            await _db.ExecuteAsync(
+                "UPDATE dbo.companies SET order_flow_mode = @Mode, updated_at = SYSUTCDATETIME() WHERE id = @CompanyId",
+                new { Mode = normalizedMode, CompanyId = companyId });
+
+            await _db.ExecuteAsync(
+                "DELETE FROM dbo.company_order_access WHERE company_id = @CompanyId",
+                new { CompanyId = companyId });
+
+            if (normalizedMode == "C" && accessTypes != null)
+            {
+                foreach (var t in accessTypes.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    await _db.ExecuteAsync(
+                        "INSERT INTO dbo.company_order_access (company_id, access_company_type) VALUES (@CompanyId, @AccessType)",
+                        new { CompanyId = companyId, AccessType = t });
+                }
+            }
+        }
+
+        public async Task<int> AddCompanyCreditsAsync(long companyId, int amount)
+        {
+            const string sql = @"
+                UPDATE dbo.companies
+                SET credits = ISNULL(credits, 0) + @Amount, updated_at = SYSUTCDATETIME()
+                OUTPUT INSERTED.credits
+                WHERE id = @CompanyId;";
+            return await _db.QuerySingleAsync<int>(sql, new { CompanyId = companyId, Amount = amount });
         }
     }
 }

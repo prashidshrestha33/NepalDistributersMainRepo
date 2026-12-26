@@ -12,6 +12,9 @@ export interface User {
   fullName: string;
   full_name?: string; // Backend may send this
   phone?: string;
+  companyId?: number;
+  role?: string;
+  passwordHash?: string;
   status: 'active' | 'inactive' | 'pending';
   createdAt?: Date;
   created_at?: Date; // Backend may send this
@@ -71,7 +74,19 @@ export class UserService {
 
 
   createUser(user: User): Observable<User> {
-    return this.http.post<User>(this.apiUrl, user);
+    return this.apiGateway.post<User>(
+      `${this.apiUrl}/CreateUser`,
+      user,
+      { requiresAuth: true }
+    );
+  }
+
+  linkSocialAccount(userId: number, payload: { id: number; email: string; googleId?: string; facebookId?: string }): Observable<any> {
+    return this.apiGateway.post(
+      `${this.apiUrl}/EditUser`,
+      payload,
+      { requiresAuth: true }
+    );
   }
 
   deleteUser(id: number): Observable<void> {

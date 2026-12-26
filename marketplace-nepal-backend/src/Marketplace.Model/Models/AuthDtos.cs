@@ -26,6 +26,7 @@ namespace Marketplace.Models
         public string? AssignCategory { get; set; }
         public string ApproveFg { get; set; } = "Y";
         public string? RejectComment { get; set; }  // optional
+        public DateTime? SuspendTs { get; set; }    // optional scheduled suspend-until timestamp
     }
     public class ProductDecisionRequest
     {

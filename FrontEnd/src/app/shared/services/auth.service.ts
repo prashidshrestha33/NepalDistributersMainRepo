@@ -166,27 +166,66 @@ export class AuthService {
     const claims = this.getTokenClaims();
     if (!claims) return { role: '', companyType: '' };
 
-    const roleClaim = claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || claims['role'] || [];
-    const roles: string[] = Array.isArray(roleClaim) ? roleClaim : [roleClaim];
+    const roleClaim =
+      claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ||
+      claims['role'] ||
+      claims['roles'] ||
+      [];
+    const roles: string[] = (Array.isArray(roleClaim) ? roleClaim : [roleClaim])
+      .filter((r: any) => typeof r === 'string' && r.trim().length > 0)
+      .map((r: string) => r.trim());
 
     let role = '';
     let companyType = '';
 
     for (const r of roles) {
-      if (r && r.includes('_')) {
+      const lower = r.toLowerCase();
+
+      // New shorthand roles
+      if (lower === 'superadmin' || lower === 'super_admin' || lower === 'super-admin') {
+        role = 'admin';
+        companyType = 'ADMIN';
+        break;
+      }
+      if (lower === 'r-admin' || lower === 'r_admin' || lower === 'retailer_admin') {
+        role = 'admin';
+        companyType = 'Retailer';
+        continue;
+      }
+      if (lower === 'w-admin' || lower === 'w_admin' || lower === 'wholesaler_admin') {
+        role = 'admin';
+        companyType = 'Wholesaler';
+        continue;
+      }
+      if (lower === 'm-admin' || lower === 'm_admin' || lower === 'manufacturer_admin') {
+        role = 'admin';
+        companyType = 'Manufacturer';
+        continue;
+      }
+      if (lower === 'd-admin' || lower === 'd_admin' || lower === 'distributor_admin' || lower === 'distributer_admin') {
+        role = 'admin';
+        companyType = 'Distributor';
+        continue;
+      }
+
+      // Composite claims like admin_ADMIN, admin_Retailer, editor_Wholesaler, etc.
+      if (r.includes('_')) {
         const parts = r.split('_');
         const possibleRole = parts[0].toLowerCase().trim();
         const possibleType = parts[1].trim();
-        
-        if (possibleRole === 'admin' || possibleRole === 'editor') {
-          role = possibleRole;
+
+        if (possibleRole === 'admin' || possibleRole === 'editor' || possibleRole === 'superadmin') {
+          role = possibleRole === 'superadmin' ? 'admin' : possibleRole;
+          companyType = possibleType;
+        } else if (!role && (possibleRole === 'retailer' || possibleRole === 'wholesaler' || possibleRole === 'distributor' || possibleRole === 'distributer' || possibleRole === 'dealer' || possibleRole === 'manufacturer')) {
+          role = 'editor';
           companyType = possibleType;
         }
       }
     }
 
     if (!role) {
-      const lowerRoles = roles.map(r => (r || '').toLowerCase().trim());
+      const lowerRoles = roles.map(r => r.toLowerCase());
       if (lowerRoles.includes('admin')) role = 'admin';
       else if (lowerRoles.includes('editor')) role = 'editor';
     }
@@ -204,13 +243,51 @@ export class AuthService {
     // Normalise companyType to exact casing (Retailer, Manufacturer, Wholesaler, ADMIN)
     if (companyType) {
       const ctLower = companyType.toLowerCase();
-      if (ctLower === 'admin') companyType = 'ADMIN';
-      else if (ctLower === 'manufacturer') companyType = 'Manufacturer';
-      else if (ctLower === 'wholesaler') companyType = 'Wholesaler';
-      else if (ctLower === 'retailer') companyType = 'Retailer';
+      if (ctLower === 'admin' || ctLower === 'superadmin') companyType = 'ADMIN';
+      else if (ctLower === 'manufacturer' || ctLower === 'm') companyType = 'Manufacturer';
+      else if (ctLower === 'wholesaler' || ctLower === 'w') companyType = 'Wholesaler';
+      else if (ctLower === 'distributor' || ctLower === 'distributer' || ctLower === 'd') companyType = 'Distributor';
+      else if (ctLower === 'dealer' || ctLower === 'diller') companyType = 'Dealer';
+      else if (ctLower === 'retailer' || ctLower === 'r') companyType = 'Retailer';
     }
 
     return { role, companyType };
+  }
+
+  isSuperAdmin(): boolean {
+    const { role, companyType } = this.getUserRoleAndCompanyType();
+    return companyType === 'ADMIN' && role === 'admin';
+  }
+
+  isRetailerAdmin(): boolean {
+    const { role, companyType } = this.getUserRoleAndCompanyType();
+    return companyType === 'Retailer' && role === 'admin';
+  }
+
+  isWholesalerOrManufacturerAdmin(): boolean {
+    const { role, companyType } = this.getUserRoleAndCompanyType();
+    return (companyType === 'Wholesaler' || companyType === 'Manufacturer') && role === 'admin';
+  }
+
+  getCompanyId(): number | null {
+    const claims = this.getTokenClaims();
+    const raw = claims?.company_id ?? claims?.companyId ?? claims?.CompanyId;
+    if (raw !== undefined && raw !== null && raw !== '') {
+      const num = Number(raw);
+      return Number.isNaN(num) ? null : num;
+    }
+    return null;
+  }
+
+  getRoleDisplayLabel(): string {
+    const { role, companyType } = this.getUserRoleAndCompanyType();
+    if (companyType === 'ADMIN' && role === 'admin') return 'Super Admin';
+    if (companyType === 'Retailer') return role === 'admin' ? 'R-Admin' : 'Retailer Editor';
+    if (companyType === 'Wholesaler') return role === 'admin' ? 'W-Admin' : 'Wholesaler Editor';
+    if (companyType === 'Manufacturer') return role === 'admin' ? 'M-Admin' : 'Manufacturer Editor';
+    if (companyType === 'Distributor') return role === 'admin' ? 'D-Admin' : 'Distributor Editor';
+    if (companyType === 'Dealer') return role === 'admin' ? 'Dealer Admin' : 'Dealer Editor';
+    return companyType || role || 'Guest';
   }
 
   /**

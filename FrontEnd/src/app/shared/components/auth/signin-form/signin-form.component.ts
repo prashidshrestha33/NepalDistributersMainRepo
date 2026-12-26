@@ -9,7 +9,10 @@ import { InactivityService } from '../../../services/inactivity.service';
 import { SocialAuthSimpleService } from '../../../services/social-auth-simple.service';
 import { SocialUser } from '../../../models/auth.models';  // Import SocialUser, not SocialLoginRequest
 import { UiService } from '../../../../../app/ui.service';
+import { NotificationService } from '../../../services/notification.service';
 import { OtpPopupComponent } from '../../../components/CustomComponents/otp-popup/otp-popup.component';
+import { StatusPopupComponent } from '../../../components/CustomComponents/status-popup/status-popup.component';
+import { UserService } from '../../../services/management/user.service';
 
 @Component({
   selector: 'app-signin-form',
@@ -19,7 +22,9 @@ import { OtpPopupComponent } from '../../../components/CustomComponents/otp-popu
     LabelComponent,
     RouterModule,
     ReactiveFormsModule,
-    OtpPopupComponent  ],
+    OtpPopupComponent,
+    StatusPopupComponent
+  ],
   templateUrl:  './signin-form.component.html',
   styles: ``
 })
@@ -31,6 +36,12 @@ export class SigninFormComponent implements OnInit {
   isSocialLoading = false;
   returnUrl: string = '';
   showOtp = true;
+  showSocialLinkPrompt = false;
+  socialLinkEmail = '';
+  socialLinkUserId: number | null = null;
+  socialLinkMessage = '';
+  socialLinkError = '';
+  isLinkingSocial = false;
    
 
   constructor(
@@ -40,7 +51,9 @@ export class SigninFormComponent implements OnInit {
     private inactivityService: InactivityService,
     private router: Router,
     private route:  ActivatedRoute, 
-    public ui: UiService
+    public ui: UiService,
+    private userService: UserService,
+    private notificationService: NotificationService
   ) {
   }
 
@@ -82,23 +95,19 @@ this.isLoading=false;
   if (error?.status === 0) {
     this.errorMessage = 'Unable to connect to server';
   } else if (error?.status === 400 || error?.status === 401) {
-    // Bad request / Unauthorized
-    this.errorMessage = error?.error?.result.error || 'Invalid email or OTP';
+    this.errorMessage = error?.error?.result?.error || error?.error?.result?.message || error?.error?.error || 'Invalid email or OTP';
   } else if (error?.status === 403) {
-    this.errorMessage = error?.error?.result.error || 'Your account is under review. Please contact administrator';
+    this.errorMessage = error?.error?.result?.error || error?.error?.result?.message || 'Your account is under review. Please contact administrator';
   } else if (error?.status === 409) {
-    this.errorMessage = error?.error?.result.error || 'Email already in use';
-  } else if (error?.error?.message) {
-    // Backend returned a message
-    this.errorMessage = error.error.result.error;
+    this.errorMessage = error?.error?.result?.error || error?.error?.error || 'Email not found or already in use';
+  } else if (error?.error?.result?.message || error?.error?.result?.error || error?.error?.message) {
+    this.errorMessage = error?.error?.result?.message || error?.error?.result?.error || error?.error?.message;
   } else {
-    // Fallback
     this.errorMessage = 'Something went wrong. Please try again';
   }
-// Stop the loading spinner
   this.isLoading = false;
   this.isSocialLoading = false;
-  // Optionally auto-hide after 5 seconds
+  this.ui.showStatus(this.errorMessage, 'error');
   setTimeout(() => this.errorMessage = '', 5000);
 
   console.error('HTTP Error:', error);
@@ -118,17 +127,58 @@ this.isLoading=true;
     this. authService.login(email, password,oTP, rememberMe).subscribe({
       next: (response:  any) => {
         this.isLoading = false;
+        this.ui.setOtpVerifying(false);
         const token = response?.result?.token || response?.token;
         
         if (token) {
           this.inactivityService.initInactivityTimer();
+          this.ui.closeOtp();
+          const emailLower = (email || '').trim().toLowerCase();
+          const linkedKey = `socialLinkDone_${emailLower}`;
+          const alreadyHandled = localStorage.getItem(linkedKey) === 'true';
+
+          // First-time OTP login: prompt to link Google/Facebook using the same registered email
+          if (!alreadyHandled && oTP) {
+            const claims = this.authService.getTokenClaims();
+            const uid = Number(claims?.Userid ?? claims?.userId ?? claims?.sub ?? 0);
+            this.socialLinkEmail = emailLower;
+            this.socialLinkUserId = uid || null;
+            this.socialLinkError = '';
+            this.socialLinkMessage = '';
+            this.showSocialLinkPrompt = true;
+            return;
+          }
+
           this.navigateAfterLogin();
         } else {
           this.errorMessage = 'No token received from server. ';
+          if (oTP) {
+            this.ui.setOtpError('No token received from server.');
+          }
         }
       },
       error: (error: any) => {
         this.isLoading = false;
+        this.ui.setOtpVerifying(false);
+        let msg = 'Invalid credentials. Please check your OTP and try again.';
+        if (error?.status === 0) {
+          msg = 'Unable to connect to server.';
+        } else {
+          msg =
+            error?.error?.result?.message ||
+            error?.error?.result?.error ||
+            error?.error?.message ||
+            error?.error?.error ||
+            error?.message ||
+            msg;
+        }
+        this.errorMessage = msg;
+        if (oTP) {
+          this.ui.setOtpError(msg);
+        } else {
+          this.ui.closeOtp();
+          this.ui.showStatus(msg, 'error');
+        }
       }
     });
   }
@@ -200,27 +250,29 @@ this.isLoading=true;
           this.errorMessage = 'No token received from server. ';
         }
       },
-      error: (error: any) => {      
+      error: (error: any) => {
         this.isSocialLoading = false;
-            if(error?.status==401){
+        if (error?.status == 401) {
           localStorage.setItem('socialUser', JSON.stringify(socialUser));
-          localStorage.setItem('Messagelg', error.error.result.message);
-           this.router.navigate(['/register-company'], {
-            queryParamsHandling: 'preserve'  
-      });
+          localStorage.setItem('Messagelg', error?.error?.result?.message || 'Company not registered. Please complete signup.');
+          this.router.navigate(['/register-company'], {
+            queryParamsHandling: 'preserve'
+          });
+          return;
         }
-      const errorMsg = error?.error?.message || 
-                        error?.error?.title || 
-                        error.error.result.message ||
-                        error?.message ||
-                        'Social login failed. Please try regular login. ';
-        
+        const errorMsg = error?.error?.result?.message ||
+                         error?.error?.message ||
+                         error?.error?.title ||
+                         error?.message ||
+                         'Social login failed. Please try regular login.';
         this.errorMessage = errorMsg;
+        this.ui.showStatus(errorMsg, 'error');
       }
     });
   }
 
   private navigateAfterLogin() {
+    this.notificationService.requestPermission();
     const navigationPath = this.returnUrl.startsWith('/') 
       ? this.returnUrl 
       : '/' + this.returnUrl;
@@ -246,10 +298,79 @@ this.isLoading=true;
   this.onSignIn();
 }
 
-sendOtpAgain() {
-  
-      this.ui.closeOtp(); 
-     this.SendOTP();
-}
+  sendOtpAgain() {
+    this.ui.closeOtp();
+    this.SendOTP();
+  }
+
+  linkAccountWithGoogle() {
+    this.linkSocialProvider('google');
+  }
+
+  linkAccountWithFacebook() {
+    this.linkSocialProvider('facebook');
+  }
+
+  private linkSocialProvider(provider: 'google' | 'facebook') {
+    if (this.isLinkingSocial) return;
+    this.isLinkingSocial = true;
+    this.socialLinkError = '';
+    this.socialLinkMessage = '';
+
+    const promise = provider === 'google'
+      ? this.socialAuthService.signInWithGoogle()
+      : this.socialAuthService.signInWithFacebook();
+
+    promise.then((socialUser: SocialUser) => {
+      const socialEmail = (socialUser.email || '').trim().toLowerCase();
+      if (!socialEmail || socialEmail !== this.socialLinkEmail) {
+        this.isLinkingSocial = false;
+        this.socialLinkError = `Email mismatch! Please pick the ${provider === 'google' ? 'Google' : 'Facebook'} account registered as ${this.socialLinkEmail}.`;
+        return;
+      }
+
+      if (!this.socialLinkUserId) {
+        this.isLinkingSocial = false;
+        localStorage.setItem(`socialLinkDone_${this.socialLinkEmail}`, 'true');
+        this.showSocialLinkPrompt = false;
+        this.navigateAfterLogin();
+        return;
+      }
+
+      const payload: any = {
+        id: this.socialLinkUserId,
+        email: this.socialLinkEmail
+      };
+      if (provider === 'google') payload.googleId = socialUser.id || socialUser.token || 'linked';
+      else payload.facebookId = socialUser.id || socialUser.token || 'linked';
+
+      this.userService.linkSocialAccount(this.socialLinkUserId, payload).subscribe({
+        next: () => {
+          this.isLinkingSocial = false;
+          localStorage.setItem(`socialLinkDone_${this.socialLinkEmail}`, 'true');
+          this.socialLinkMessage = `${provider === 'google' ? 'Google' : 'Facebook'} account linked successfully!`;
+          setTimeout(() => {
+            this.showSocialLinkPrompt = false;
+            this.navigateAfterLogin();
+          }, 900);
+        },
+        error: () => {
+          this.isLinkingSocial = false;
+          this.socialLinkError = 'Could not save the social link right now. You can try again or skip.';
+        }
+      });
+    }).catch((err: any) => {
+      this.isLinkingSocial = false;
+      this.socialLinkError = err?.message || `Failed to connect ${provider}. Please try again.`;
+    });
+  }
+
+  skipSocialLink() {
+    if (this.socialLinkEmail) {
+      localStorage.setItem(`socialLinkDone_${this.socialLinkEmail}`, 'true');
+    }
+    this.showSocialLinkPrompt = false;
+    this.navigateAfterLogin();
+  }
 
 }

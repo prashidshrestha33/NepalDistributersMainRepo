@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Input, OnDestroy, OnInit, Output, ViewChild } from '@angular/core';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
 import { RouterModule, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
@@ -38,8 +38,13 @@ function phoneNumberValidator(control: AbstractControl): ValidationErrors | null
   imports: [CommonModule, ReactiveFormsModule, RouterModule, FormsModule],
   templateUrl: './register-company-form.component.html',
   styles: [],
+  host: { class: 'block w-full' }
 })
 export class RegisterCompanyFormComponent implements OnInit, OnDestroy {
+  @Input() isModal = false;
+  @Output() stepCompleted = new EventEmitter<void>();
+  @Output() cancelModal = new EventEmitter<void>();
+
   private api = environment.apiBaseUrl;
   form: FormGroup;
   loading = false;
@@ -58,7 +63,10 @@ export class RegisterCompanyFormComponent implements OnInit, OnDestroy {
   private map: any = null;
   private marker: any = null;
   private mapInitialized = false;
-  private selectedLatLng: { lat: number; lng: number } | null = null;
+  selectedLatLng: { lat: number; lng: number } | null = null;
+  mapSearchQuery: string = '';
+  isSearchingMap: boolean = false;
+  selectedLocationLabel: string = '';
   searchQuery: string = '';
   loadingCompanyTypes: boolean = false;
 
@@ -175,21 +183,60 @@ export class RegisterCompanyFormComponent implements OnInit, OnDestroy {
 
   // Open the map picker modal (lazy initializes Leaflet)
   async openMapPicker() {
+    if (this.showMapModal) return;
     this.showMapModal = true;
     // allow modal to render
     await new Promise(r => setTimeout(r, 100));
-    if (!this.mapInitialized) {
-      await this.initLeaflet();
-      // Try to get user's current location and update marker
-      this.getCurrentLocationAndUpdateMarker();
-    } else {
-      // Map already initialized - reinitialize to fix display issues
-      this.mapInitialized = false;
-      this.map = null;
-      this.marker = null;
-      await this.initLeaflet();
+    try {
+      if (this.map) {
+        this.map.off();
+        this.map.remove();
+      }
+    } catch (e) { }
+    this.mapInitialized = false;
+    this.map = null;
+    this.marker = null;
+    await this.initLeaflet();
+    if (!this.form.get('googleMapLocation')?.value) {
       this.getCurrentLocationAndUpdateMarker();
     }
+  }
+
+  async searchLocation() {
+    const query = (this.mapSearchQuery || '').trim();
+    if (!query) return;
+
+    this.isSearchingMap = true;
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`;
+      const response = await fetch(url);
+      const data = await response.json();
+
+      if (data && data.length > 0) {
+        const lat = parseFloat(data[0].lat);
+        const lon = parseFloat(data[0].lon);
+        this.selectedLocationLabel = data[0].display_name || '';
+        this.updateMarkerLocation(lat, lon);
+      } else {
+        alert('Location not found. Try a different search term or city.');
+      }
+    } catch (err) {
+      console.error('Error searching location:', err);
+      alert('Error connecting to map search.');
+    } finally {
+      this.isSearchingMap = false;
+    }
+  }
+
+  async reverseGeocode(lat: number, lng: number) {
+    try {
+      const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (data?.display_name) {
+        this.selectedLocationLabel = data.display_name;
+      }
+    } catch (e) { }
   }
 
   // Get user's current location and update marker position
@@ -311,9 +358,10 @@ export class RegisterCompanyFormComponent implements OnInit, OnDestroy {
     });
 
     // marker drag
-    this.marker.on('dragend', (e: any) => {
+    this.marker.on('dragend', () => {
       const p = this.marker.getLatLng();
       this.selectedLatLng = { lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) };
+      this.reverseGeocode(p.lat, p.lng);
     });
 
     // After everything, invalidate to render correctly (multiple delays to ensure proper rendering)
@@ -326,6 +374,7 @@ export class RegisterCompanyFormComponent implements OnInit, OnDestroy {
     if (!this.marker) return;
     this.marker.setLatLng([lat, lng]);
     this.selectedLatLng = { lat: +lat.toFixed(6), lng: +lng.toFixed(6) };
+    this.reverseGeocode(lat, lng);
   }
 
   // If Leaflet not installed, dynamically load CSS+JS from CDN
@@ -497,7 +546,11 @@ export class RegisterCompanyFormComponent implements OnInit, OnDestroy {
     // Small UX pause so button shows loading state briefly
     setTimeout(() => {
       this.loading = false;
-      this.router.navigate(['/signup']);
+      if (this.isModal) {
+        this.stepCompleted.emit();
+      } else {
+        this.router.navigate(['/signup']);
+      }
     }, 200);
   }
   // Method to filter company types based on search query

@@ -32,6 +32,10 @@ import {
 
 import { environment } from '../../../../../../environments/environment';
 import { CatagoryDynamicComponent } from '../../../CustomComponents/CatagoryDynamic/catagory-dynamic.component';
+import { CategoryDynamicMultiComponent } from '../../../CustomComponents/CatagoryDynamicMulti/catagory-dynamic-multi.component';
+import { CompanyService } from '../../../../services/management/company.service';
+import { AuthService } from '../../../../services/auth.service';
+import Swal from 'sweetalert2';
 
 
 @Component({
@@ -40,7 +44,8 @@ import { CatagoryDynamicComponent } from '../../../CustomComponents/CatagoryDyna
   imports: [
     CommonModule,
     ReactiveFormsModule,
-    CatagoryDynamicComponent
+    CatagoryDynamicComponent,
+    CategoryDynamicMultiComponent
   ],
   templateUrl: './product-form.component.html',
 })
@@ -107,6 +112,21 @@ export class ProductFormComponent implements OnInit {
   deletedImageIds: number[] = [];
 
   isAdmin: boolean = false;
+  currentCompanyId: number | null = null;
+  productCompanyId: number | null = null;
+  productCompanyName: string = '';
+  productCompanyAssignedCategoryIds: number[] = [];
+  companyCategoriesLoaded: boolean = false;
+  initialProductCategoryId?: number;
+  previousCategoryId?: number;
+  private isHandlingCategoryCheck = false;
+
+  // Category Assign Modal (when admin changes category to one the creator company doesn't have right to)
+  showCategoryAssignModal = false;
+  assignInitialCategoryIds: number[] = [];
+  assignSelectedCategoryIds: number[] = [];
+  assignPendingCategoryId: number = 0;
+  savingCompanyCategories = false;
 
 
   constructor(
@@ -115,6 +135,8 @@ export class ProductFormComponent implements OnInit {
     private router: Router,
     private service: StaticValueService,
     private categoryService: CategoryService,
+    private companyService: CompanyService,
+    private authService: AuthService,
     private cdr: ChangeDetectorRef,
     private route: ActivatedRoute
   ) {
@@ -122,7 +144,7 @@ export class ProductFormComponent implements OnInit {
     this.form = this.fb.group({
       name: ['', Validators.required],
       description: ['', Validators.required],
-      categoryId: ['', Validators.required],
+      categoryId: ['', [Validators.required, Validators.min(1)]],
       brandId: ['', Validators.required],
       manufacturerId: ['', Validators.required],
       unit: ['', Validators.required],
@@ -246,7 +268,7 @@ export class ProductFormComponent implements OnInit {
         const data =
           await this.service.getStaticValues(brandCatalog.catalogId).toPromise();
 
-        this.brands = data || [];
+        this.brands = (data || []).filter((x: any) => ((x.approveFg ?? x.ApproveFg ?? '') + '').toUpperCase() === 'Y');
         this.filteredBrands = [...this.brands];
 
       }
@@ -263,7 +285,7 @@ export class ProductFormComponent implements OnInit {
         const data =
           await this.service.getStaticValues(manufactureCatalog.catalogId).toPromise();
 
-        this.manufactures = data || [];
+        this.manufactures = (data || []).filter((x: any) => ((x.approveFg ?? x.ApproveFg ?? '') + '').toUpperCase() === 'Y');
         this.filteredManufacture = [...this.manufactures];
 
       }
@@ -353,13 +375,15 @@ export class ProductFormComponent implements OnInit {
   }
 
   checkUserRole() {
+    this.currentCompanyId = this.authService.getCompanyId();
+    this.isAdmin = this.authService.isSuperAdmin();
     const claimsStr = sessionStorage.getItem('userClaims');
     if (claimsStr) {
       try {
         const claims = JSON.parse(claimsStr);
         const roleKey = 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role';
         const role = claims[roleKey];
-        this.isAdmin = role === 'sadmin';
+        if (role === 'sadmin') this.isAdmin = true;
       } catch (e) {
         console.error('Error parsing user claims', e);
       }
@@ -429,10 +453,29 @@ export class ProductFormComponent implements OnInit {
         }
 
 
-        /* -------- CATEGORY -------- */
+        /* -------- CATEGORY & CREATOR COMPANY -------- */
+
+        this.productCompanyId = (product as any).companyId ?? null;
+        this.productCompanyName = (product as any).companyName || 'Creating Company';
 
         if (product.categoryId) {
           this.selectedCategoryId = product.categoryId;
+          this.initialProductCategoryId = product.categoryId;
+          this.previousCategoryId = product.categoryId;
+        }
+
+        if (this.isAdmin && this.productCompanyId && this.productCompanyId !== this.currentCompanyId) {
+          this.companyCategoriesLoaded = false;
+          this.companyService.getAssignedCategories(this.productCompanyId).subscribe({
+            next: (ids: number[]) => {
+              this.productCompanyAssignedCategoryIds = (ids || []).map(Number);
+              this.companyCategoriesLoaded = true;
+            },
+            error: () => {
+              this.productCompanyAssignedCategoryIds = [];
+              this.companyCategoriesLoaded = true;
+            }
+          });
         }
 
 
@@ -538,9 +581,131 @@ export class ProductFormComponent implements OnInit {
      CATEGORY
   ========================================================= */
 
-  onCategoryChosen(categoryId: number) {
-    this.selectedCategoryId = categoryId;
-    this.form.get('categoryId')?.setValue(categoryId);
+  async onCategoryChosen(categoryId: number) {
+    const normalizedId = categoryId && categoryId > 0 ? Number(categoryId) : 0;
+    const prevId = this.previousCategoryId;
+
+    this.selectedCategoryId = normalizedId > 0 ? normalizedId : undefined;
+    this.form.get('categoryId')?.setValue(normalizedId > 0 ? normalizedId : null);
+
+    if (
+      this.isHandlingCategoryCheck ||
+      !this.isAdmin ||
+      !this.editMode ||
+      !this.productCompanyId ||
+      this.productCompanyId === this.currentCompanyId ||
+      !this.companyCategoriesLoaded ||
+      normalizedId <= 0 ||
+      normalizedId === prevId
+    ) {
+      if (normalizedId > 0) {
+        this.previousCategoryId = normalizedId;
+      }
+      return;
+    }
+
+    if (!this.companyHasCategoryRight(normalizedId, this.productCompanyAssignedCategoryIds)) {
+      this.isHandlingCategoryCheck = true;
+      const compName = this.productCompanyName || 'this company';
+      const result = await Swal.fire({
+        icon: 'warning',
+        title: 'Category Access Warning',
+        html: `The <b>${compName}</b> company does not have right for this category.<br/><br/>Do you want to still update the category, as the company who created the product cannot see this product?`,
+        showCancelButton: true,
+        confirmButtonText: 'Yes',
+        cancelButtonText: 'No',
+        confirmButtonColor: '#2563eb',
+        cancelButtonColor: '#64748b'
+      });
+      this.isHandlingCategoryCheck = false;
+
+      if (result.isConfirmed) {
+        this.previousCategoryId = normalizedId;
+        this.openCompanyCategoryAssignModal(normalizedId);
+      } else {
+        this.isHandlingCategoryCheck = true;
+        this.selectedCategoryId = prevId;
+        this.form.get('categoryId')?.setValue(prevId ?? null);
+        setTimeout(() => { this.isHandlingCategoryCheck = false; }, 0);
+      }
+    } else {
+      this.previousCategoryId = normalizedId;
+    }
+  }
+
+  private companyHasCategoryRight(targetCatId: number, assignedIds: number[]): boolean {
+    if (!assignedIds || assignedIds.length === 0) return false;
+    const findChain = (cats: Category[], trail: number[] = []): number[] | null => {
+      for (const cat of cats) {
+        const nextTrail = [...trail, Number(cat.id)];
+        if (Number(cat.id) === Number(targetCatId)) return nextTrail;
+        if (cat.children && cat.children.length > 0) {
+          const found = findChain(cat.children, nextTrail);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    const chain = findChain(this.treeCategories);
+    if (!chain) return assignedIds.includes(Number(targetCatId));
+    return chain.some(id => assignedIds.includes(id));
+  }
+
+  getCategoryPathLabel(catId: number): string {
+    if (!catId) return '';
+    const findPath = (cats: Category[], trail: string[] = []): string[] | null => {
+      for (const cat of cats) {
+        const nextTrail = [...trail, cat.name];
+        if (Number(cat.id) === Number(catId)) return nextTrail;
+        if (cat.children && cat.children.length > 0) {
+          const found = findPath(cat.children, nextTrail);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    const path = findPath(this.treeCategories);
+    return path && path.length > 0 ? path.join(' > ') : `Category #${catId}`;
+  }
+
+  openCompanyCategoryAssignModal(newCategoryId: number): void {
+    this.assignPendingCategoryId = newCategoryId;
+    const merged = Array.from(new Set([...this.productCompanyAssignedCategoryIds.map(Number), Number(newCategoryId)]));
+    this.assignInitialCategoryIds = merged;
+    this.assignSelectedCategoryIds = [...merged];
+    this.showCategoryAssignModal = true;
+  }
+
+  onMultiCategoriesChanged(ids: number[]): void {
+    this.assignSelectedCategoryIds = (ids || []).map(Number);
+  }
+
+  closeCategoryAssignModal(): void {
+    this.showCategoryAssignModal = false;
+  }
+
+  confirmAssignCompanyCategory(): void {
+    if (!this.productCompanyId) return;
+    this.savingCompanyCategories = true;
+    this.companyService.saveAssignedCategories(this.productCompanyId, this.assignSelectedCategoryIds).subscribe({
+      next: () => {
+        this.savingCompanyCategories = false;
+        this.productCompanyAssignedCategoryIds = [...this.assignSelectedCategoryIds];
+        this.showCategoryAssignModal = false;
+        Swal.fire({
+          icon: 'success',
+          title: 'Category Assigned',
+          text: `${this.productCompanyName} now has access to the selected category.`,
+          timer: 1800,
+          showConfirmButton: false
+        });
+      },
+      error: (err) => {
+        this.savingCompanyCategories = false;
+        console.error('Failed to assign category:', err);
+        Swal.fire('Error', 'Failed to assign category to the company.', 'error');
+      }
+    });
   }
 
 

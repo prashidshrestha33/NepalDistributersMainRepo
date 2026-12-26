@@ -1,0 +1,323 @@
+<div class="saas-page">
+  <!-- Header -->
+  <div class="saas-page-header">
+    <div>
+      <h1 class="saas-title">Transactions Hub</h1>
+      <p class="saas-subtitle">Monitor all retailer orders, wholesaler quotations, and approved deals in one place.</p>
+    </div>
+    <button type="button" (click)="loadTransactions()" class="saas-btn-secondary h-10 text-xs">
+      <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+      </svg>
+      Refresh
+    </button>
+  </div>
+
+  <!-- Summary KPI Row -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div class="saas-kpi p-4 border-t-4 border-t-brand-600">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">New / Active Orders</p>
+      <p class="mt-1.5 font-display text-3xl font-extrabold text-slate-900 tabular-nums">{{ newOrdersCount }}</p>
+      <p class="text-xs text-slate-500 mt-1">{{ orders.length }} total orders</p>
+    </div>
+    <div class="saas-kpi p-4 border-t-4 border-t-amber-500">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Quotations Tracked</p>
+      <p class="mt-1.5 font-display text-3xl font-extrabold text-slate-900 tabular-nums">{{ allQuotations.length }}</p>
+      <p class="text-xs text-slate-500 mt-1">Expand any order to inspect quotes</p>
+    </div>
+    <div class="saas-kpi p-4 border-t-4 border-t-emerald-500">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Approved Quotations</p>
+      <p class="mt-1.5 font-display text-3xl font-extrabold text-slate-900 tabular-nums">{{ approvedCount }}</p>
+      <p class="text-xs text-slate-500 mt-1">Confirmed wholesaler &amp; retailer deals</p>
+    </div>
+  </div>
+
+  <!-- Tabs + Search Toolbar -->
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+    <div class="inline-flex flex-wrap items-center gap-1 rounded-xl bg-white p-1 border border-slate-200 shadow-theme-xs">
+      <button type="button" (click)="setTab('orders')"
+        class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all"
+        [ngClass]="activeTab === 'orders' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'">
+        <span>New Orders &amp; Quotes</span>
+        <span class="rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
+          [ngClass]="activeTab === 'orders' ? 'bg-brand-500 text-white' : 'bg-slate-100 text-slate-600'">
+          {{ filteredOrders.length }}
+        </span>
+      </button>
+      <button type="button" (click)="setTab('quotations')"
+        class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all"
+        [ngClass]="activeTab === 'quotations' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'">
+        <span>All Quotations</span>
+        <span class="rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
+          [ngClass]="activeTab === 'quotations' ? 'bg-brand-500 text-white' : 'bg-slate-100 text-slate-600'">
+          {{ filteredQuotations.length }}
+        </span>
+      </button>
+      <button type="button" (click)="setTab('approved')"
+        class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all"
+        [ngClass]="activeTab === 'approved' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'">
+        <span>Approved Quotations</span>
+        <span class="rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
+          [ngClass]="activeTab === 'approved' ? 'bg-emerald-500 text-white' : 'bg-emerald-50 text-emerald-700'">
+          {{ approvedQuotations.length }}
+        </span>
+      </button>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+      <div *ngIf="activeTab === 'orders' || activeTab === 'quotations'"
+        class="inline-flex items-center rounded-xl bg-white p-1 border border-slate-200 shadow-theme-xs">
+        <span class="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">Group:</span>
+        <button type="button" (click)="groupBy = 'order'"
+          class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-all"
+          [ngClass]="groupBy === 'order' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'">
+          By Order
+        </button>
+        <button type="button" (click)="groupBy = 'seller'"
+          class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-all"
+          [ngClass]="groupBy === 'seller' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'">
+          By Wholesaler / Manufacturer
+        </button>
+      </div>
+
+      <div class="relative flex-1 lg:w-72">
+        <svg class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+        </svg>
+        <input type="text" [(ngModel)]="searchTerm" placeholder="Search order #, buyer, seller..."
+          class="saas-input bg-white pl-10" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Error -->
+  <div *ngIf="error" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+    {{ error }}
+  </div>
+
+  <!-- Loading -->
+  <div *ngIf="loading" class="saas-card py-16 flex flex-col items-center justify-center gap-3">
+    <div class="h-8 w-8 border-3 border-brand-600 border-t-transparent rounded-full animate-spin"></div>
+    <span class="text-xs font-semibold text-slate-500">Loading transactions...</span>
+  </div>
+
+  <!-- GROUPED BY WHOLESALER / MANUFACTURER -->
+  <div *ngIf="!loading && (activeTab === 'orders' || activeTab === 'quotations') && groupBy === 'seller'" class="space-y-3">
+    <div *ngIf="groupedBySeller.length === 0" class="saas-card py-16 text-center">
+      <p class="text-sm font-bold text-slate-700">No seller quotations found</p>
+      <p class="text-xs text-slate-400 mt-1">Submitted quotations will appear grouped by wholesaler/manufacturer here.</p>
+    </div>
+
+    <div *ngFor="let group of groupedBySeller" class="saas-card overflow-hidden border-l-4"
+      [ngClass]="expandedSellers.has(group.sellerName) ? 'border-l-brand-600 shadow-theme-md' : 'border-l-slate-300'">
+      <button type="button" (click)="toggleSellerGroup(group.sellerName)"
+        class="w-full px-5 py-4 flex flex-wrap items-center justify-between gap-4 text-left hover:bg-slate-50/70 transition-colors">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="h-9 w-9 rounded-xl bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0">
+            {{ group.sellerName.charAt(0) | uppercase }}
+          </span>
+          <div class="min-w-0">
+            <p class="text-sm font-bold text-slate-900 truncate">{{ group.sellerName }}</p>
+            <p class="text-xs text-slate-500">{{ group.quotes.length }} quotation{{ group.quotes.length !== 1 ? 's' : '' }} submitted</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 shrink-0">
+          <span class="saas-badge-info tabular-nums">{{ group.quotes.length }} quotes</span>
+          <span class="font-display text-sm font-extrabold text-slate-900 tabular-nums">
+            Rs. {{ group.totalAmount | number:'1.2-2' }}
+          </span>
+          <svg class="h-4 w-4 text-slate-400 transition-transform duration-200" [ngClass]="{ 'rotate-180 text-brand-600': expandedSellers.has(group.sellerName) }"
+            fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </div>
+      </button>
+
+      <div *ngIf="expandedSellers.has(group.sellerName)" class="border-t border-slate-100 bg-slate-50/70 p-4">
+        <div class="saas-table-card">
+          <div class="overflow-x-auto">
+            <table class="saas-table">
+              <thead>
+                <tr>
+                  <th>Order #</th>
+                  <th>Quote #</th>
+                  <th class="text-center">Items</th>
+                  <th class="text-right">Delivery</th>
+                  <th class="text-right">Total</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let q of group.quotes">
+                  <td><span class="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">{{ q.orderNumber }}</span></td>
+                  <td><span class="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700">{{ q.quoteNumber }}</span></td>
+                  <td class="text-center tabular-nums">{{ q.itemsCount }}</td>
+                  <td class="text-right tabular-nums">Rs. {{ q.deliveryCharge | number:'1.2-2' }}</td>
+                  <td class="text-right font-bold text-slate-900 tabular-nums">Rs. {{ q.totalAmount | number:'1.2-2' }}</td>
+                  <td>
+                    <span [ngClass]="{
+                      'saas-badge-success': q.status === 'approved' || q.status === 'confirmed' || q.status === 'delivered',
+                      'saas-badge-danger': q.status === 'rejected',
+                      'saas-badge-warning': q.status !== 'approved' && q.status !== 'confirmed' && q.status !== 'delivered' && q.status !== 'rejected'
+                    }">{{ q.status | titlecase }}</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 1: ORDERS WITH EXPANDABLE QUOTATIONS -->
+  <div *ngIf="!loading && activeTab === 'orders' && groupBy === 'order'" class="space-y-3">
+    <div *ngIf="filteredOrders.length === 0" class="saas-card py-16 text-center">
+      <p class="text-sm font-bold text-slate-700">No orders found</p>
+      <p class="text-xs text-slate-400 mt-1">New retailer orders will appear here with all submitted quotations.</p>
+    </div>
+
+    <div *ngFor="let order of filteredOrders" class="saas-card overflow-hidden border-l-4"
+      [ngClass]="order.expanded ? 'border-l-brand-600 shadow-theme-md' : 'border-l-slate-300'">
+      <!-- Order Header Row -->
+      <button type="button" (click)="toggleOrder(order)"
+        class="w-full px-5 py-4 flex flex-wrap items-center justify-between gap-4 text-left hover:bg-slate-50/70 transition-colors">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-brand-300 tabular-nums shrink-0">
+            {{ order.orderNumber }}
+          </span>
+          <div class="min-w-0">
+            <p class="text-sm font-bold text-slate-900 truncate">{{ order.buyerName }}</p>
+            <p class="text-xs text-slate-500 truncate">
+              {{ order.createdAt ? (order.createdAt | date:'MMM d, y • h:mm a') : 'Recent' }}
+              <span *ngIf="order.shippingAddress"> • {{ order.shippingAddress }}</span>
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 shrink-0">
+          <span class="saas-badge-info tabular-nums">{{ order.quotes.length }} quotes</span>
+          <span [ngClass]="{
+            'saas-badge-success': order.status.toLowerCase() === 'approved' || order.status.toLowerCase() === 'delivered',
+            'saas-badge-warning': order.status.toLowerCase() === 'pending' || order.status.toLowerCase() === 'processing',
+            'saas-badge-neutral': order.status.toLowerCase() !== 'approved' && order.status.toLowerCase() !== 'delivered' && order.status.toLowerCase() !== 'pending' && order.status.toLowerCase() !== 'processing'
+          }">{{ order.status | titlecase }}</span>
+          <span class="font-display text-sm font-extrabold text-slate-900 tabular-nums">
+            Rs. {{ order.totalAmount | number:'1.2-2' }}
+          </span>
+          <svg class="h-4 w-4 text-slate-400 transition-transform duration-200" [ngClass]="{ 'rotate-180 text-brand-600': order.expanded }"
+            fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </div>
+      </button>
+
+      <!-- Expanded Quotations Table -->
+      <div *ngIf="order.expanded" class="border-t border-slate-100 bg-slate-50/70 p-4">
+        <div *ngIf="order.loadingQuotes" class="py-6 text-center text-xs font-semibold text-slate-500">
+          Loading quotations for {{ order.orderNumber }}...
+        </div>
+
+        <div *ngIf="!order.loadingQuotes && order.quotes.length === 0" class="py-6 text-center text-xs text-slate-500">
+          No quotations submitted yet for this order.
+        </div>
+
+        <div *ngIf="!order.loadingQuotes && order.quotes.length > 0" class="saas-table-card">
+          <div class="overflow-x-auto">
+            <table class="saas-table">
+              <thead>
+                <tr>
+                  <th>Quote #</th>
+                  <th>Wholesaler / Manufacturer</th>
+                  <th class="text-center">Items</th>
+                  <th class="text-right">Delivery</th>
+                  <th class="text-right">Total</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let qt of order.quotes">
+                  <td><span class="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-800 tabular-nums">{{ qt.quoteNumber }}</span></td>
+                  <td class="font-semibold text-slate-900">{{ qt.sellerName }}</td>
+                  <td class="text-center tabular-nums">{{ qt.itemsCount }}</td>
+                  <td class="text-right tabular-nums text-xs text-slate-500">Rs. {{ qt.deliveryCharge | number:'1.2-2' }}</td>
+                  <td class="text-right font-bold text-slate-900 tabular-nums">Rs. {{ qt.totalAmount | number:'1.2-2' }}</td>
+                  <td>
+                    <span [ngClass]="qt.status === 'approved' ? 'saas-badge-success' : qt.status === 'rejected' ? 'saas-badge-danger' : 'saas-badge-warning'">
+                      {{ qt.status | titlecase }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: ALL QUOTATIONS -->
+  <div *ngIf="!loading && activeTab === 'quotations' && groupBy === 'order'" class="saas-table-card">
+    <div class="overflow-x-auto">
+      <table class="saas-table">
+        <thead>
+          <tr>
+            <th>Order #</th>
+            <th>Quote #</th>
+            <th>Seller</th>
+            <th class="text-right">Amount</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="filteredQuotations.length === 0">
+            <td colspan="5" class="py-14 text-center text-sm text-slate-500">
+              No quotations loaded yet — open orders in the <strong>New Orders &amp; Quotes</strong> tab to load their quotes.
+            </td>
+          </tr>
+          <tr *ngFor="let qt of filteredQuotations">
+            <td><span class="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-brand-300 tabular-nums">{{ qt.orderNumber }}</span></td>
+            <td class="font-semibold text-brand-700 tabular-nums">{{ qt.quoteNumber }}</td>
+            <td class="font-semibold text-slate-900">{{ qt.sellerName }}</td>
+            <td class="text-right font-bold tabular-nums">Rs. {{ qt.totalAmount | number:'1.2-2' }}</td>
+            <td>
+              <span [ngClass]="qt.status === 'approved' ? 'saas-badge-success' : qt.status === 'rejected' ? 'saas-badge-danger' : 'saas-badge-warning'">
+                {{ qt.status | titlecase }}
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB 3: APPROVED QUOTATIONS -->
+  <div *ngIf="!loading && activeTab === 'approved'" class="saas-table-card">
+    <div class="overflow-x-auto">
+      <table class="saas-table">
+        <thead>
+          <tr>
+            <th>Order #</th>
+            <th>Quote #</th>
+            <th>Seller</th>
+            <th class="text-right">Approved Total</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="approvedQuotations.length === 0">
+            <td colspan="5" class="py-14 text-center text-sm text-slate-500">No approved quotations found yet.</td>
+          </tr>
+          <tr *ngFor="let qt of approvedQuotations">
+            <td><span class="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-brand-300 tabular-nums">{{ qt.orderNumber }}</span></td>
+            <td class="font-semibold text-slate-700 tabular-nums">{{ qt.quoteNumber }}</td>
+            <td class="font-semibold text-slate-900">{{ qt.sellerName }}</td>
+            <td class="text-right font-display font-bold text-emerald-700 tabular-nums">Rs. {{ qt.totalAmount | number:'1.2-2' }}</td>
+            <td><span class="saas-badge-success">{{ qt.status | titlecase }}</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

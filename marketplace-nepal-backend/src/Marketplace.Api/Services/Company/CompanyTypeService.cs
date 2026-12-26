@@ -47,21 +47,22 @@ namespace Marketplace.Api.Services.Company
 
             var registrationLink = $"{baseUrl.TrimEnd('/')}/signup?token={urlEncoded}";
 
-            var html = $@"
-        <h3>Complete Your Registration</h3>
-        <p>Please click the button below to complete company registration:</p>
-        <p style='margin: 20px 0;'>
-            <a href='{registrationLink}'
-               target=""_blank""
-               style='padding:12px 24px;background:#465fff;color:#fff;
-               text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;'>
-               Complete Registration
-            </a>
-        </p>
-        <p>Or paste this link into your browser:</p>
-        <p><a href='{registrationLink}'>{registrationLink}</a></p>
-        <p>This link expires in 24 hours.</p>
-    ";
+            var bodyHtml = $@"
+                <h3 style=""margin-top:0;color:#0f172a;"">You're Invited to Join</h3>
+                <p>Please click the button below to complete your user registration:</p>
+                <p style=""margin: 24px 0; text-align:center;"">
+                    <a href=""{registrationLink}""
+                       target=""_blank""
+                       style=""padding:12px 26px;background:#0D9488;color:#ffffff;
+                       text-decoration:none;border-radius:10px;font-weight:700;display:inline-block;"">
+                       Complete Registration
+                    </a>
+                </p>
+                <p style=""font-size:12px;color:#64748b;"">Or paste this link into your browser:</p>
+                <p style=""font-size:12px;word-break:break-all;""><a href=""{registrationLink}"" style=""color:#0D9488;"">{registrationLink}</a></p>
+                <p style=""font-size:12px;color:#64748b;"">This link expires in 24 hours.</p>";
+
+            var html = Marketplace.Api.Services.Helper.MailHelper.WrapEmail("Complete Your Registration", bodyHtml);
 
             await _emailService.SendAsync(
                 email,

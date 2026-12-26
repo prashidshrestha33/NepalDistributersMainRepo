@@ -19,11 +19,12 @@ import { CompanyService, company, Category } from '../../../services/management/
 import { SafeHtmlPipe } from '../../../../shared/pipe/safe-html.pipe';
 import { environment } from '../../../../../environments/environment';
 import { NgSelectModule } from '@ng-select/ng-select';
+import { CategoryDynamicMultiComponent } from '../CatagoryDynamicMulti/catagory-dynamic-multi.component';
 
 @Component({
   selector: 'app-company-profile-popup',
   standalone: true,
-  imports: [CommonModule, FormsModule, SafeHtmlPipe, NgSelectModule],
+  imports: [CommonModule, FormsModule, SafeHtmlPipe, NgSelectModule, CategoryDynamicMultiComponent],
   templateUrl: './company-profile-popup.component.html',
   styleUrls: ['./company-profile-popup.component.css']
 })
@@ -499,8 +500,27 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
     });
   }
 
+  onMultiCategoriesChanged(ids: number[]): void {
+    this.selectedCategoryIds = (ids || []).map(Number);
+  }
+
   getCategoryName(id: number): string {
-    const cat = this.nestedCategories.find(c => c.id === id);
+    const findPath = (cats: Category[], trail: string[] = []): string[] | null => {
+      for (const cat of cats) {
+        const nextTrail = [...trail, cat.name];
+        if (Number(cat.id) === Number(id)) return nextTrail;
+        if (cat.children && cat.children.length > 0) {
+          const found = findPath(cat.children, nextTrail);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    const path = findPath(this.categories);
+    if (path && path.length > 0) {
+      return path.join(':');
+    }
+    const cat = this.nestedCategories.find(c => Number(c.id) === Number(id));
     return cat ? cat.name : `Category ${id}`;
   }
 

@@ -63,18 +63,18 @@
             [attr.title]="item.name"
             class="menu-item group"
             [ngClass]="{
-              'menu-item-active': isActive(item.path),
-              'menu-item-inactive': !isActive(item.path),
+              'menu-item-active': isActive(item.path, item.queryParams),
+              'menu-item-inactive': !isActive(item.path, item.queryParams),
               'justify-center px-0': !((isExpanded$ | async) || (isHovered$ | async) || (isMobileOpen$ | async))
             }">
             <span
-              *ngIf="isActive(item.path)"
+              *ngIf="isActive(item.path, item.queryParams)"
               class="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-r-full bg-brand-400 shadow-[0_0_12px_rgba(45,212,191,0.95)]">
             </span>
 
             <span
               class="flex h-5 w-5 shrink-0 items-center justify-center transition-colors"
-              [ngClass]="isActive(item.path) ? 'text-brand-300' : 'text-slate-400 group-hover:text-white'"
+              [ngClass]="isActive(item.path, item.queryParams) ? 'text-brand-300' : 'text-slate-400 group-hover:text-white'"
               [innerHTML]="item.icon | safeHtml">
             </span>
 

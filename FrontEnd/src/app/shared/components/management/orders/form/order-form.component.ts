@@ -19,6 +19,7 @@ export class OrderFormComponent implements OnInit, AfterViewInit {
   form!: FormGroup;
   loading = false;
   error: string | null = null;
+  orderSuccessMessage: string | null = null;
   
   // Toggle for Default location vs elsewhere
   deliveryType: 'default' | 'elsewhere' = 'default';
@@ -406,7 +407,14 @@ export class OrderFormComponent implements OnInit, AfterViewInit {
     console.log('[ORDER PAYLOAD]', JSON.stringify(orderPayload, null, 2));
     this.orderService.createOrder(orderPayload).subscribe({
       next: () => {
-        this.router.navigate(['/management/BuyerBids']); 
+        this.loading = false;
+        this.error = null;
+        this.orderSuccessMessage = 'Your order has been placed.';
+        this.tempOrderItems = [];
+        this.form.patchValue({
+          orderNumber: 'ORD-' + Math.floor(100000 + Math.random() * 900000),
+          remarks: ''
+        });
       },
       error: (err) => {
         this.error = 'Failed to create quotation. Please try again.';

@@ -9,6 +9,16 @@
     </div>
   </div>
 
+  <div *ngIf="orderSuccessMessage" class="mb-4 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+    <div class="flex items-center gap-2.5">
+      <svg class="h-5 w-5 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+      </svg>
+      <span>{{ orderSuccessMessage }}</span>
+    </div>
+    <button type="button" (click)="orderSuccessMessage = null" class="text-emerald-600 hover:text-emerald-900 font-bold text-xs">✕</button>
+  </div>
+
   <div *ngIf="error" class="alert-error">
     {{ error }}
   </div>

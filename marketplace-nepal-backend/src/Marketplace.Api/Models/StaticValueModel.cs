@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 
 namespace Marketplace.Api.Models
 {
@@ -25,5 +25,11 @@ namespace Marketplace.Api.Models
 
         [JsonPropertyName("displayOrder")]
         public int? DisplayOrder { get; set; }
+
+        [JsonPropertyName("approveFg")]
+        public string? ApproveFg { get; set; }
+
+        [JsonPropertyName("staticDesc")]
+        public string? StaticDesc { get; set; }
     }
 }

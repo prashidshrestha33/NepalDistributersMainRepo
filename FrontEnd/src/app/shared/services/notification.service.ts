@@ -111,8 +111,12 @@ console.log(this.messaging);
           { requiresAuth: true }
         ).subscribe({
           next: (res) => {
-            // Successfully set on backend; cache it locally
+            // Successfully set on backend; cache it locally with user id
             localStorage.setItem('fcmToken_set', token);
+            const uid = localStorage.getItem('authToken') || sessionStorage.getItem('authToken') || '';
+            if (uid) {
+              localStorage.setItem('fcmToken_token_owner', uid.slice(-16));
+            }
             resolve(res);
           },
           error: (err) => {

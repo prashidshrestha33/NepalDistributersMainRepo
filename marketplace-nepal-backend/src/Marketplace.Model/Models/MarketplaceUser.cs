@@ -26,5 +26,7 @@ namespace Marketplace.Models
         public string? FacebookId { get; set; }
         public string? ApproveFG { get; set; }
         public string? FmcToken { get; set; }
+        public DateTime? SuspendTs { get; set; }
+        public string? RejectComment { get; set; }
     }
 }

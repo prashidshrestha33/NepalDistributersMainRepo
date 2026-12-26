@@ -34,23 +34,25 @@ namespace Marketplace.Api.Controllers
 
         private static readonly string[] AllowedRoles = new[]
         {
-            "super_admin", "portal_manager", "importer", "manufacturer", "wholesaler", "retailer"
+            "admin", "editor", "super_admin", "portal_manager", "importer", "manufacturer", "wholesaler", "retailer"
         };
 
         public UsersController(
             IUserRepository users,
             ICompanyRepository companies,
             IPasswordHasher<MarketplaceUser> hasher,
+            IJwtService jwt,
             IFcmNotificationService fcm,
             IDbConnection db)
         {
             _users = users ?? throw new ArgumentNullException(nameof(users));
             _companies = companies ?? throw new ArgumentNullException(nameof(companies));
             _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
+            _jwt = jwt ?? throw new ArgumentNullException(nameof(jwt));
             _db = db ?? throw new ArgumentNullException(nameof(db)); _fcm = fcm;
         }
         [HttpGet("GetAll/{id:long}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin")]
         public async Task<ActionResult<IEnumerable<MarketplaceUser>>> GetAllUser(long id)
         {
             try
@@ -68,7 +70,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpGet("{id:long}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin")]
         public async Task<IActionResult> GetById(long id)
         {
 
@@ -80,7 +82,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpPost("CreateUser")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin")]
         public async Task<IActionResult> Register([FromBody] MarketplaceUser req)
         {
             string? customClaim = HttpContext.User.GetClaimValue("MyCustomClaim");
@@ -150,7 +152,7 @@ namespace Marketplace.Api.Controllers
             return Ok(new { success = rowsAffected > 0 });
         }
         [HttpPost("EditUser")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin")]
         public async Task<IActionResult> EditUser([FromBody] MarketplaceUser req)
         {
             if (req == null) return BadRequest(new { error = "Request body required." });

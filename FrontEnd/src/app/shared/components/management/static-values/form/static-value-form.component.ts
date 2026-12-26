@@ -42,6 +42,7 @@ export class StaticValueFormComponent implements OnInit {
   ) {
     this.form = this.fb.group({
       catalogId: [''],
+      staticDesc: [''],
       staticData: ['', Validators.required],
       staticValueKey: ['', Validators.required],
       displayOrder: [''],
@@ -113,6 +114,7 @@ export class StaticValueFormComponent implements OnInit {
         this.items = [data]; 
         this.form.patchValue({
             catalogId: data.catalogId,
+            staticDesc: (data as any).staticDesc ?? (data as any).StaticDesc ?? '',
             staticData: data.staticData,
             staticValueKey: data.staticValueKey,
             displayOrder: data.displayOrder,
@@ -192,7 +194,7 @@ export class StaticValueFormComponent implements OnInit {
     this.staticValueService.uploadFile(file).subscribe({
       next: (res) => {
         this.uploadedFileName = res.fileName;
-        if (this.catalogType?.toLowerCase() === 'upload' || this.catalogType?.toLowerCase() === 'homepage' || this.catalogType?.toLowerCase() === 'hjomepage') {
+        if (this.keyInputMode === 'upload' || this.catalogType?.toLowerCase() === 'upload' || this.catalogType?.toLowerCase() === 'homepage' || this.catalogType?.toLowerCase() === 'hjomepage') {
           this.form.patchValue({ staticValueKey: res.fileName });
         } else {
           this.form.patchValue({ staticData: res.fileName });

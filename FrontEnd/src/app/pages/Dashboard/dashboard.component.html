@@ -7,7 +7,7 @@
       <div>
         <div class="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/15 px-3 py-1 text-[11px] font-semibold text-brand-100 mb-2">
           <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-          <span>Operations Overview</span>
+          <span>{{ isSuperAdmin ? 'Platform Admin Overview' : 'Company Operations Overview' }}</span>
           <span class="text-white/30">•</span>
           <span>{{ today | date:'EEE, MMM d, y' }}</span>
         </div>
@@ -15,45 +15,156 @@
           Welcome back
         </h1>
         <p class="text-xs sm:text-sm text-slate-300 mt-1">
-          Live snapshot of your orders, deals pipeline, catalog inventory, and credit balance.
+          {{ isSuperAdmin
+            ? 'Live platform snapshot of transactions, pending approvals, site visits, and today’s purchase requests.'
+            : 'Live snapshot of your company orders, deals pipeline, inventory, credits, and category requests.' }}
         </p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5">
-        <a routerLink="/management/orders/track"
+        <a *ngIf="isSuperAdmin" routerLink="/management/transactions"
           class="inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold bg-white/10 text-white border border-white/15 hover:bg-white/20 transition-all backdrop-blur-sm">
-          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-          </svg>
+          Transactions Hub
+        </a>
+        <a *ngIf="!isSuperAdmin" routerLink="/management/orders/track"
+          class="inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold bg-white/10 text-white border border-white/15 hover:bg-white/20 transition-all backdrop-blur-sm">
           Track Order
         </a>
         <a routerLink="/management/products"
           class="inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold bg-white/10 text-white border border-white/15 hover:bg-white/20 transition-all backdrop-blur-sm">
-          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-          </svg>
           Catalog
         </a>
-        <a routerLink="/management/orders/add"
+        <a *ngIf="!isSuperAdmin" routerLink="/management/orders/add"
           class="inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-900 hover:bg-brand-50 transition-all shadow-lg">
-          <svg class="h-4 w-4 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-          </svg>
-          New Order
+          + New Order
         </a>
       </div>
     </div>
   </div>
 
+  <!-- Admin Clickable Count Sections (Navigate on Click) -->
+  <div *ngIf="isSuperAdmin" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <a routerLink="/management/company" [queryParams]="{ status: 'suspended' }"
+      class="saas-kpi p-4 border-l-4 border-l-rose-500 flex items-center justify-between hover:shadow-theme-md transition-all cursor-pointer">
+      <div>
+        <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Total Suspended</p>
+        <p class="mt-1 font-display text-2xl font-extrabold text-rose-700 tabular-nums">{{ stats.totalSuspendedCompanies | number }}</p>
+      </div>
+      <span class="rounded-xl bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700">View →</span>
+    </a>
+
+    <a routerLink="/management/transactions"
+      class="saas-kpi p-4 border-l-4 border-l-emerald-500 flex items-center justify-between hover:shadow-theme-md transition-all cursor-pointer">
+      <div>
+        <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Successful Transactions</p>
+        <p class="mt-1 font-display text-2xl font-extrabold text-emerald-700 tabular-nums">{{ stats.totalSuccessfulTransactions | number }}</p>
+        <p class="text-[11px] text-amber-700 font-semibold mt-0.5">{{ stats.pendingTransactions }} Pending</p>
+      </div>
+      <span class="rounded-xl bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">View →</span>
+    </a>
+
+    <a routerLink="/management/credit-requests"
+      class="saas-kpi p-4 border-l-4 border-l-amber-500 flex items-center justify-between hover:shadow-theme-md transition-all cursor-pointer">
+      <div>
+        <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Total Credit Requests</p>
+        <p class="mt-1 font-display text-2xl font-extrabold text-amber-700 tabular-nums">{{ stats.totalCreditRequests | number }}</p>
+        <p class="text-[11px] text-amber-700 font-semibold mt-0.5">{{ stats.pendingCreditRequests }} Pending</p>
+      </div>
+      <span class="rounded-xl bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">View →</span>
+    </a>
+  </div>
+
   <!-- Row 1: Asymmetric Bento Grid (2x2 KPI Matrix LEFT + Sales Chart RIGHT) -->
   <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
-    <!-- Left 5 cols: 2x2 Color-Accented KPI Matrix -->
-    <div class="xl:col-span-5 grid grid-cols-2 gap-4">
+    <!-- Left 5 cols: ADMIN 2x2 Company Type KPI Matrix -->
+    <div *ngIf="isSuperAdmin" class="xl:col-span-5 grid grid-cols-2 gap-4">
+      <!-- Total Retailers -->
+      <a routerLink="/management/company" [queryParams]="{ type: 'Retailer' }"
+        class="saas-kpi p-4 border-t-4 border-t-brand-600 flex flex-col justify-between hover:shadow-theme-md transition-all cursor-pointer">
+        <div class="flex items-start justify-between">
+          <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Total Retailers</p>
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+            </svg>
+          </span>
+        </div>
+        <p class="mt-3 font-display text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums">
+          {{ stats.totalRetailers | number }}
+        </p>
+        <div class="mt-2.5 flex items-center gap-1.5 text-[11px]">
+          <span class="rounded-full bg-brand-50 px-2 py-0.5 font-bold text-brand-700">Retailer</span>
+          <span class="text-slate-400 truncate">companies</span>
+        </div>
+      </a>
+
+      <!-- Total Wholesalers -->
+      <a routerLink="/management/company" [queryParams]="{ type: 'Wholesaler' }"
+        class="saas-kpi p-4 border-t-4 border-t-emerald-500 flex flex-col justify-between hover:shadow-theme-md transition-all cursor-pointer">
+        <div class="flex items-start justify-between">
+          <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Total Wholesalers</p>
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+            </svg>
+          </span>
+        </div>
+        <p class="mt-3 font-display text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums">
+          {{ stats.totalWholesalers | number }}
+        </p>
+        <div class="mt-2.5 flex items-center gap-1.5 text-[11px]">
+          <span class="rounded-full bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">Wholesaler</span>
+          <span class="text-slate-400 truncate">companies</span>
+        </div>
+      </a>
+
+      <!-- Total Manufacturers -->
+      <a routerLink="/management/company" [queryParams]="{ type: 'Manufacturer' }"
+        class="saas-kpi p-4 border-t-4 border-t-sky-500 flex flex-col justify-between hover:shadow-theme-md transition-all cursor-pointer">
+        <div class="flex items-start justify-between">
+          <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Total Manufacturers</p>
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5" />
+            </svg>
+          </span>
+        </div>
+        <p class="mt-3 font-display text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums">
+          {{ stats.totalManufacturers | number }}
+        </p>
+        <div class="mt-2.5 flex items-center gap-1.5 text-[11px]">
+          <span class="rounded-full bg-sky-50 px-2 py-0.5 font-bold text-sky-700">Manufacturer</span>
+          <span class="text-slate-400 truncate">companies</span>
+        </div>
+      </a>
+
+      <!-- Total Dealers / Distributors -->
+      <a routerLink="/management/company" [queryParams]="{ type: 'Dealer' }"
+        class="saas-kpi p-4 border-t-4 border-t-amber-500 flex flex-col justify-between hover:shadow-theme-md transition-all cursor-pointer">
+        <div class="flex items-start justify-between">
+          <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Total Dealers</p>
+          <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </span>
+        </div>
+        <p class="mt-3 font-display text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums">
+          {{ stats.totalDealers | number }}
+        </p>
+        <div class="mt-2.5 flex items-center gap-1.5 text-[11px]">
+          <span class="rounded-full bg-amber-50 px-2 py-0.5 font-bold text-amber-700">Dealer / Dist.</span>
+          <span class="text-slate-400 truncate">companies</span>
+        </div>
+      </a>
+    </div>
+
+    <!-- Left 5 cols: NON-ADMIN 2x2 KPI Matrix (Only Company Data) -->
+    <div *ngIf="!isSuperAdmin" class="xl:col-span-5 grid grid-cols-2 gap-4">
       <!-- KPI 1 -->
       <div class="saas-kpi p-4 border-t-4 border-t-brand-600 flex flex-col justify-between">
         <div class="flex items-start justify-between">
-          <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Total Orders</p>
+          <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">My Orders</p>
           <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
@@ -64,15 +175,15 @@
           {{ stats.totalOrders | number }}
         </p>
         <div class="mt-2.5 flex items-center gap-1.5 text-[11px]">
-          <span class="rounded-full bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">+14.2%</span>
-          <span class="text-slate-400 truncate">vs last mo</span>
+          <span class="rounded-full bg-brand-50 px-2 py-0.5 font-bold text-brand-700">Company</span>
+          <span class="text-slate-400 truncate">orders & quotes</span>
         </div>
       </div>
 
       <!-- KPI 2 -->
       <div class="saas-kpi p-4 border-t-4 border-t-emerald-500 flex flex-col justify-between">
         <div class="flex items-start justify-between">
-          <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Total Deals</p>
+          <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Closed Deals</p>
           <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -83,15 +194,15 @@
           {{ stats.totalDeals | number }}
         </p>
         <div class="mt-2.5 flex items-center gap-1.5 text-[11px]">
-          <span class="rounded-full bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">+8.4%</span>
-          <span class="text-slate-400 truncate">{{ dealConversionRate }}% closed</span>
+          <span class="rounded-full bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">{{ dealConversionRate }}%</span>
+          <span class="text-slate-400 truncate">closed rate</span>
         </div>
       </div>
 
       <!-- KPI 3 -->
       <div class="saas-kpi p-4 border-t-4 border-t-sky-500 flex flex-col justify-between">
         <div class="flex items-start justify-between">
-          <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Products</p>
+          <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">My Products</p>
           <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
@@ -103,7 +214,7 @@
         </p>
         <div class="mt-2.5 flex items-center gap-1.5 text-[11px]">
           <span class="rounded-full bg-sky-50 px-2 py-0.5 font-bold text-sky-700">Live</span>
-          <span class="text-slate-400 truncate">Active SKUs</span>
+          <span class="text-slate-400 truncate">company SKUs</span>
         </div>
       </div>
 
@@ -131,13 +242,15 @@
     <div class="saas-card p-5 xl:col-span-7 flex flex-col">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
-          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Sales Overview</p>
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            {{ isSuperAdmin ? 'Platform Sales Overview' : 'Company Sales Overview' }}
+          </p>
           <div class="flex items-baseline gap-2.5 mt-0.5">
             <span class="font-display text-2xl font-extrabold text-slate-900 tabular-nums">
-              Rs. {{ totalSalesVolume | number }}
+              Rs. {{ totalSalesVolume | number:'1.2-2' }}
             </span>
             <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-              +18.6% growth
+              Confirmed Volume
             </span>
           </div>
         </div>
@@ -162,7 +275,7 @@
     </div>
   </div>
 
-  <!-- Row 2: Reversed Split (Conversion Ring + Quick Actions LEFT, Recent Orders RIGHT) -->
+  <!-- Row 2: Conversion Ring + Quick Actions LEFT, Recent Orders RIGHT -->
   <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
     <!-- Left 4 cols: Conversion Ring + Quick Shortcuts -->
     <div class="xl:col-span-4 space-y-5">
@@ -172,7 +285,7 @@
             <h3 class="font-display text-sm font-bold text-slate-900">Quotation vs Deals</h3>
             <p class="text-[11.5px] text-slate-500">Live conversion ratio</p>
           </div>
-          <span class="saas-badge-info">Active</span>
+          <span class="saas-badge-info">Live</span>
         </div>
 
         <div class="flex items-center gap-4">
@@ -207,50 +320,55 @@
       <div class="saas-card p-4">
         <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-3 px-1">Quick Actions</p>
         <div class="grid grid-cols-2 gap-2.5">
-          <a routerLink="/management/quotations" class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-800 hover:bg-white hover:border-brand-300 hover:text-brand-700 transition-all">
-            <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
-              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-            </span>
+          <a *ngIf="!isSuperAdmin && companyType !== 'Retailer'" routerLink="/management/quotations"
+            class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-800 hover:bg-white hover:border-brand-300 hover:text-brand-700 transition-all">
             Quotations
           </a>
-          <a routerLink="/management/SalesBoard" class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-800 hover:bg-white hover:border-emerald-300 hover:text-emerald-700 transition-all">
-            <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7" /></svg>
-            </span>
+          <a *ngIf="!isSuperAdmin && companyType !== 'Retailer'" routerLink="/management/SalesBoard"
+            class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-800 hover:bg-white hover:border-emerald-300 hover:text-emerald-700 transition-all">
             Sales Board
           </a>
-          <a routerLink="/management/BuyerBids" class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-800 hover:bg-white hover:border-amber-300 hover:text-amber-700 transition-all">
-            <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2" /></svg>
-            </span>
-            Buyer Bids
+          <a *ngIf="!isSuperAdmin" routerLink="/management/BuyerBids"
+            class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-800 hover:bg-white hover:border-amber-300 hover:text-amber-700 transition-all">
+            My Orders
           </a>
-          <a routerLink="/management/company" class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-800 hover:bg-white hover:border-sky-300 hover:text-sky-700 transition-all">
-            <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
-              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5" /></svg>
-            </span>
+          <a *ngIf="isSuperAdmin" routerLink="/management/transactions"
+            class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-800 hover:bg-white hover:border-brand-300 hover:text-brand-700 transition-all">
+            Transactions
+          </a>
+          <a *ngIf="isSuperAdmin" routerLink="/management/credit-requests"
+            class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-800 hover:bg-white hover:border-emerald-300 hover:text-emerald-700 transition-all">
+            Credit Requests
+          </a>
+          <a routerLink="/management/company"
+            class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-800 hover:bg-white hover:border-sky-300 hover:text-sky-700 transition-all">
             Companies
           </a>
         </div>
       </div>
     </div>
 
-    <!-- Right 8 cols: Recent Orders as Modern Floating Row Feed -->
+    <!-- Right 8 cols: Recent Orders -->
     <div class="saas-card p-5 xl:col-span-8 flex flex-col">
       <div class="flex items-center justify-between gap-4 mb-4">
         <div>
-          <h3 class="font-display text-base font-bold text-slate-900">Recent Orders</h3>
-          <p class="text-xs text-slate-500">Latest order activity across your network</p>
+          <h3 class="font-display text-base font-bold text-slate-900">
+            {{ isSuperAdmin ? 'Recent Network Orders' : 'My Recent Orders' }}
+          </h3>
+          <p class="text-xs text-slate-500">
+            {{ isSuperAdmin ? 'Latest order activity across the platform' : 'Latest orders and quotations for your company' }}
+          </p>
         </div>
-        <a routerLink="/management/orders" class="saas-btn-soft h-8 px-3 text-xs">
+        <a [routerLink]="isSuperAdmin ? '/management/transactions' : '/management/BuyerBids'" class="saas-btn-soft h-8 px-3 text-xs">
           View all
-          <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-          </svg>
         </a>
       </div>
 
-      <div class="space-y-2.5">
+      <div *ngIf="!loading && orders.length === 0" class="py-10 text-center text-xs text-slate-400">
+        No orders found yet.
+      </div>
+
+      <div class="space-y-2.5" *ngIf="orders.length > 0">
         <div
           *ngFor="let o of orders"
           class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 rounded-xl border border-slate-200/80 bg-slate-50/50 px-4 py-3.5 transition-all hover:bg-white hover:border-brand-200 hover:shadow-theme-sm">
@@ -262,7 +380,7 @@
               <div class="flex items-center gap-2">
                 <p class="font-semibold text-sm text-slate-900 truncate">{{ o.customer }}</p>
                 <span class="rounded-md bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 tabular-nums">
-                  #ORD-{{ o.id | number:'3.0-0' }}
+                  #{{ o.orderNumber }}
                 </span>
               </div>
               <p class="text-xs text-slate-500 mt-0.5 truncate">{{ o.product }} • {{ o.date | date:'MMM d, y • h:mm a' }}</p>
@@ -274,12 +392,51 @@
               <p class="font-display text-sm font-extrabold text-slate-900 tabular-nums">Rs. {{ o.amount | number:'1.2-2' }}</p>
               <p class="text-[10px] font-medium text-slate-400">Total</p>
             </div>
-            <span [ngClass]="o.status.toLowerCase() === 'completed' ? 'saas-badge-success' : 'saas-badge-warning'">
-              <span class="h-1.5 w-1.5 rounded-full" [ngClass]="o.status.toLowerCase() === 'completed' ? 'bg-emerald-500' : 'bg-amber-500'"></span>
-              {{ o.status }}
+            <span [ngClass]="o.status.toLowerCase() === 'completed' || o.status.toLowerCase() === 'approved' || o.status.toLowerCase() === 'ordered' ? 'saas-badge-success' : 'saas-badge-warning'">
+              <span class="h-1.5 w-1.5 rounded-full" [ngClass]="o.status.toLowerCase() === 'completed' || o.status.toLowerCase() === 'approved' || o.status.toLowerCase() === 'ordered' ? 'bg-emerald-500' : 'bg-amber-500'"></span>
+              {{ o.status | titlecase }}
             </span>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 3 (Non-Admin Only): Latest Requests in Assigned Categories -->
+  <div *ngIf="!isSuperAdmin" class="saas-card p-5">
+    <div class="flex items-center justify-between gap-4 mb-4">
+      <div>
+        <h3 class="font-display text-base font-bold text-slate-900">Latest Requests in Assigned Categories</h3>
+        <p class="text-xs text-slate-500">Recent purchase requests matching your company's assigned categories</p>
+      </div>
+      <a [routerLink]="companyType === 'Retailer' ? '/management/BuyerBids' : '/management/quotations'" class="saas-btn-soft h-8 px-3 text-xs">
+        Open Requests
+      </a>
+    </div>
+
+    <div *ngIf="!loading && latestCategoryRequests.length === 0" class="py-8 text-center text-xs text-slate-400">
+      No recent requests found for your assigned categories.
+    </div>
+
+    <div *ngIf="latestCategoryRequests.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div *ngFor="let req of latestCategoryRequests"
+        class="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-4 py-3 hover:bg-white hover:border-brand-200 transition-all">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="rounded-md bg-slate-900 text-white px-2 py-0.5 text-[10px] font-bold">{{ req.orderNumber }}</span>
+            <span class="text-xs font-bold text-slate-800 truncate">{{ req.buyerCompanyName }}</span>
+            <span *ngIf="req.buyerType" class="rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+              {{ req.buyerType }}
+            </span>
+          </div>
+          <p class="text-xs font-semibold text-slate-700 mt-1 truncate">
+            {{ req.productName }} — <span class="text-teal-700">{{ req.quantity }} {{ req.unit }}</span>
+          </p>
+          <p class="text-[11px] text-slate-400 mt-0.5">
+            Category: <span class="font-semibold text-slate-600">{{ req.categoryName }}</span> • {{ req.createdAt | date:'MMM d, y • h:mm a' }}
+          </p>
+        </div>
+        <span class="saas-badge-info shrink-0">{{ req.status | titlecase }}</span>
       </div>
     </div>
   </div>

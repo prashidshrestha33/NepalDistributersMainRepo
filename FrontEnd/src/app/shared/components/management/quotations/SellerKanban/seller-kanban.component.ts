@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms'; // 👈 Required for the dropdowns
+import { FormsModule } from '@angular/forms';
+import Swal from 'sweetalert2'; // 👈 Required for the dropdowns
 import { DragDropModule, CdkDragDrop, moveItemInArray, transferArrayItem } from '@angular/cdk/drag-drop';
 import { QuotationService, StaticValueService } from '../../../../services/management/management.service'; 
 import { environment } from '../../../../../../environments/environment';
@@ -90,7 +91,7 @@ export class SellerKanbanComponent implements OnInit {
       },
       error: () => {
         this.loading = false;
-        alert('Failed to load orders.');
+        Swal.fire('Error', 'Failed to load orders.', 'error');
       }
     });
   }
@@ -115,7 +116,7 @@ export class SellerKanbanComponent implements OnInit {
       // 💡 FIXED: Safely using ManagementService to sync the drop to SQL
       this.mgtService.updateOrderStatus(movedOrder.orderId, targetStatus).subscribe({
          error: (err) => {
-            alert('Failed to sync card with server. Reverting board...');
+            Swal.fire('Error', 'Failed to sync card with server. Reverting board...', 'error');
             this.loadOrders(); 
          }
       });
@@ -127,7 +128,7 @@ export class SellerKanbanComponent implements OnInit {
     this.mgtService.updateOrderStatus(orderId, newStatus).subscribe({
        next: () => console.log('Status silently updated!'),
        error: () => { 
-          alert('Update failed! Reverting...'); 
+          Swal.fire('Error', 'Update failed! Reverting...', 'error'); 
           this.loadOrders(); 
        }
     });

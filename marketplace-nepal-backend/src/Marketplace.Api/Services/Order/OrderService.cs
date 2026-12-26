@@ -25,6 +25,12 @@ namespace Marketplace.Api.Services.Order
         Task<IEnumerable<SellerConfirmedOrderDto>> GetSellerConfirmedOrdersAsync(long sellerCompanyId);
         Task<IEnumerable<SellerConfirmedOrderDto>> GetBuyerConfirmedOrdersAsync(long buyerCompanyId);
         Task<bool> UpdateOrderStatusTrackAsync(long orderId, string status);
+        Task SendFcmNotificationsForOrderAsync(long orderId, string orderNumber);
+        Task<long> CreateBuyerCustomRequestAsync(BuyerCustomRequestDto req);
+        Task<IEnumerable<BuyerCustomRequestViewDto>> GetSellerCustomRequestsAsync(long sellerCompanyId);
+        Task<bool> ApproveBuyerCustomRequestAsync(long requestId, long sellerCompanyId, decimal? deliveryCharge = null);
+        Task<bool> RejectBuyerCustomRequestAsync(long requestId, long sellerCompanyId);
+        Task<IEnumerable<dynamic>> GetAdminTransactionsAsync();
 
     }
 
@@ -66,7 +72,7 @@ namespace Marketplace.Api.Services.Order
             return orderId;
         }
 
-        private async Task SendFcmNotificationsForOrderAsync(long orderId, string orderNumber)
+        public async Task SendFcmNotificationsForOrderAsync(long orderId, string orderNumber)
         {
             try
             {
@@ -191,6 +197,20 @@ namespace Marketplace.Api.Services.Order
             return success;
         }
 
+        public Task<long> CreateBuyerCustomRequestAsync(BuyerCustomRequestDto req)
+            => _repository.CreateBuyerCustomRequestAsync(req);
+
+        public Task<IEnumerable<BuyerCustomRequestViewDto>> GetSellerCustomRequestsAsync(long sellerCompanyId)
+            => _repository.GetSellerCustomRequestsAsync(sellerCompanyId);
+
+        public Task<bool> ApproveBuyerCustomRequestAsync(long requestId, long sellerCompanyId, decimal? deliveryCharge = null)
+            => _repository.ApproveBuyerCustomRequestAsync(requestId, sellerCompanyId, deliveryCharge);
+
+        public Task<bool> RejectBuyerCustomRequestAsync(long requestId, long sellerCompanyId)
+            => _repository.RejectBuyerCustomRequestAsync(requestId, sellerCompanyId);
+
+        public Task<IEnumerable<dynamic>> GetAdminTransactionsAsync()
+            => _repository.GetAdminTransactionsAsync();
 
     }
 }

@@ -11,8 +11,8 @@ namespace Marketpalce.Repository.Repositories.ProductRepo
     public interface IProductRepository
     {
         Task<IEnumerable<ProductModel>> GetAllAsync();
-        Task<PagedResult<ProductModel>> GetPaginatedAsync(int pageNumber, int pageSize, int? categoryId = null, long? companyId = null, long? brandId = null, long? manufacturerId = null, string? keyword = null, bool? activeFlag = null, string? createdBy = null);
-        Task<List<CategoryDto>> GetAllCategoryAsync();
+        Task<PagedResult<ProductModel>> GetPaginatedAsync(int pageNumber, int pageSize, int? categoryId = null, long? companyId = null, long? brandId = null, long? manufacturerId = null, string? keyword = null, bool? activeFlag = null, string? createdBy = null, long? filterByAssignedCompanyId = null);
+        Task<List<CategoryDto>> GetAllCategoryAsync(long? companyId = null);
         Task<ProductModel> GetByIdAsync(int id);
         Task<int> CreateAsync(ProductModel product);
         Task<bool> UpdateAsync(ProductModel product);
@@ -57,7 +57,7 @@ namespace Marketpalce.Repository.Repositories.ProductRepo
 
         Task<bool> ApproveProductAsync(long Productid, string approvedBy, string details, IDbTransaction? transaction = null);
         Task<IEnumerable<ProductModel>> SearchProductsAsync(string? categoryIds, string? keyword, long? companyId);
-        Task<List<CategoryDto>> GetparentChild(int parentid = 0);
+        Task<List<CategoryDto>> GetparentChild(int parentid = 0, long? companyId = null);
         Task<int> AddReviewAsync(ProductReview review);
         Task<bool> UpdateCategoryAsync(int id, CreateCategoryDto dto, string? imageUrl);
     }

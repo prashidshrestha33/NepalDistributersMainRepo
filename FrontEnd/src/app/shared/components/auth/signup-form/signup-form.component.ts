@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
 import { LabelComponent } from '../../form/label/label.component';
 import { RouterModule, Router,ActivatedRoute } from '@angular/router';
 import { FormGroup, FormBuilder, Validators, ReactiveFormsModule, AbstractControl, ValidationErrors } from '@angular/forms';
@@ -80,9 +80,14 @@ function passwordMismatchValidator(form: AbstractControl): ValidationErrors | nu
     OtpPopupComponent  
   ],
   templateUrl: './signup-form.component.html',
-  styles: ``
+  styles: ``,
+  host: { class: 'block w-full' }
 })
 export class SignupFormComponent implements OnInit {
+  @Input() isModal = false;
+  @Output() registrationComplete = new EventEmitter<void>();
+  @Output() backToStep1 = new EventEmitter<void>();
+
   showPassword = false;
   isglfb = false;
   signupForm!: FormGroup;
@@ -257,10 +262,10 @@ if (decryptedData && decryptedData.CompanyEmail) {
     firstName: ['', [Validators.required]],
     phoneNo: ['', [Validators.required]],
     email: ['', [Validators. required, emailFormatValidator]],
-   isemailvalid: [false, [Validators.requiredTrue]],
+   isemailvalid: [this.isBackendMode, [Validators.requiredTrue]],
     password: [''],
     confirmPassword: [''],
-    agreeToTerms: [false, [Validators.requiredTrue]],
+    agreeToTerms: [this.isBackendMode, [Validators.requiredTrue]],
     provider: [''],
     id: [''],
     token: ['']
@@ -276,9 +281,12 @@ if (decryptedData && decryptedData.CompanyEmail) {
       });
     }
 }
-    // Listen to email field changes to clear email conflict error
+    // Listen to email field changes to clear email conflict error and reset OTP validation
     this.signupForm.get('email')?.valueChanges.subscribe(() => {
-      this.emailConflictError = ''; // Clear email conflict error when user types
+      this.emailConflictError = '';
+      if (!this.isglfb && !this.isBackendMode && this.signupForm.get('isemailvalid')) {
+        this.signupForm.patchValue({ isemailvalid: false }, { emitEvent: false });
+      }
     });
 
     // Ensure we have company data from Step 1. If not present, redirect user back.
@@ -434,15 +442,16 @@ if (decryptedData && decryptedData.CompanyEmail) {
         // Initialize inactivity timer
         this.inactivityService.initInactivityTimer();
 
-        // Hide success message after 4 seconds
+        // Hide success message after 2 seconds in modal (or 6 seconds on standalone page)
+        const delayMs = this.isModal ? 1800 : 6000;
         setTimeout(() => {
           this.showSuccessMessage = false;
-        }, 6000);
-
-        // Navigate to signin after 4 seconds
-        setTimeout(() => {
-          this.router.navigate(['/signin'], { replaceUrl: true });
-        }, 6000);
+          if (this.isModal) {
+            this.registrationComplete.emit();
+          } else {
+            this.router.navigate(['/signin'], { replaceUrl: true });
+          }
+        }, delayMs);
       },
       error: (error: any) => {
         this.isLoading = false;
@@ -496,6 +505,15 @@ if (decryptedData && decryptedData.CompanyEmail) {
       .map(k => map[k] || k);
   }
 
+  get isBackendMode(): boolean {
+    return this.isModal || this.authService.isAuthenticated();
+  }
+
+  get isEmailValidated(): boolean {
+    if (this.isglfb || this.returnUrl != null || this.isBackendMode) return true;
+    return !!this.signupForm?.get('isemailvalid')?.value;
+  }
+
   get firstName() {
     return this.signupForm.get('firstName');
   }
@@ -542,8 +560,12 @@ if (decryptedData && decryptedData.CompanyEmail) {
     // Set flag indicating user is coming from signup form
     this.registrationFlowService.setComingFromSignup(true);
     this.registrationFlowService.setStep(1);
-    
-    this.router.navigate(['/register-company']);
+
+    if (this.isModal) {
+      this.backToStep1.emit();
+    } else {
+      this.router.navigate(['/register-company']);
+    }
   }
 
   onEmailValidatebtnclick(){
@@ -567,6 +589,8 @@ verifyOtp(otp: string) {
 
   this.authService.ValidateRegisterOPT(formValues.email, otp).subscribe({
     next: (response: any) => {
+      this.ui.setOtpVerifying(false);
+      this.ui.closeOtp();
       // On successful OTP verification, update the form to reflect valid email
       this.signupForm.patchValue({
         isemailvalid: true
@@ -577,15 +601,15 @@ verifyOtp(otp: string) {
       this.errorMessage = '';
     },
     error: (error: any) => {
-      // On error, set the appropriate error message
-      if (error.error?.message) {
-        this.emailConflictError = error.error.message; // Set specific error from backend
-      } else {
-        this.emailConflictError = 'An unknown error occurred during OTP validation';
-      }
-
-      // Optionally, clear out any other messages
-      this.errorMessage = ''; // Reset any global error messages
+      this.ui.setOtpVerifying(false);
+      const errMsg =
+        error?.error?.message ||
+        error?.error?.result?.message ||
+        error?.error?.error ||
+        'Invalid or expired OTP. Please try again.';
+      this.emailConflictError = errMsg;
+      this.ui.setOtpError(errMsg);
+      this.errorMessage = '';
     }
   });
 }

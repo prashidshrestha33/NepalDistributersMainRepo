@@ -46,6 +46,15 @@ export class CategoriesComponent implements OnInit {
   // Export Math for template
   Math = Math;
   isAdmin = false;
+  brokenImageIds = new Set<number>();
+
+  onImageError(catId: number) {
+    this.brokenImageIds.add(catId);
+  }
+
+  isImageBroken(catId: number): boolean {
+    return this.brokenImageIds.has(catId);
+  }
 
   constructor(private service: CategoryService,
     private router: Router,

@@ -3,13 +3,17 @@
   <!-- Header -->
   <div class="bb-header">
     <div>
-      <h1 class="bb-title">Buyer Bids Dashboard</h1>
-      <p class="bb-subtitle">Compare quotes from sellers and approve your best offer.</p>
+      <h1 class="bb-title">My Orders</h1>
+      <p class="bb-subtitle">View your company's orders, compare seller bids, and approve your best offer.</p>
     </div>
   </div>
 
   <!-- Tabs -->
   <div class="bb-tabs">
+    <button class="bb-tab" [class.active]="activeTab === 'my-orders'" (click)="switchTab('my-orders')">
+      📦 My Orders
+      <span class="bb-badge" *ngIf="myOrders.length > 0">{{ myOrders.length }}</span>
+    </button>
     <button class="bb-tab" [class.active]="activeTab === 'inbox'" (click)="switchTab('inbox')">
       📥 Active Bids
       <span class="bb-badge" *ngIf="inboxOrders.length > 0">{{ inboxOrders.length }}</span>
@@ -39,7 +43,63 @@
     <div>{{ errorMessage }}</div>
   </div>
 
-  <!-- ===================== TAB 1: INBOX ===================== -->
+  <!-- ===================== TAB 1: MY ORDERS ===================== -->
+  <ng-container *ngIf="!loading && activeTab === 'my-orders'">
+
+    <div *ngIf="myOrders.length === 0" class="bb-empty">
+      <span>📦</span>
+      <p>No orders placed by your company yet.</p>
+    </div>
+
+    <div *ngFor="let order of myOrders" class="bb-order-card">
+      <div class="bb-order-header" (click)="toggleMyOrder(order.id)">
+        <div class="bb-order-meta">
+          <span class="bb-order-num">{{ order.orderNumber || 'ORD-' + order.id }}</span>
+          <span class="bb-order-date">{{ order.createdAt | date:'MMM dd, yyyy' }}</span>
+          <span class="bb-status"
+            [class.approved]="getOrderDisplayStatus(order.status) === 'Completed'"
+            [class.rejected]="getOrderDisplayStatus(order.status) === 'Cancelled'">
+            {{ getOrderDisplayStatus(order.status) }}
+          </span>
+          <button type="button"
+            class="bb-bid-count cursor-pointer hover:bg-indigo-100 transition-colors border-0"
+            (click)="openOrderBids(order.id, $event)"
+            title="View bids for this order">
+            {{ getOrderBidCount(order.id) }} bid{{ getOrderBidCount(order.id) !== 1 ? 's' : '' }}
+          </button>
+        </div>
+        <span class="bb-chevron" [class.open]="expandedMyOrderId === order.id">▼</span>
+      </div>
+
+      <div class="bb-quotes-panel" *ngIf="expandedMyOrderId === order.id">
+        <div class="text-xs text-slate-500 mb-3 flex flex-wrap gap-4">
+          <span *ngIf="order.shippingAddress"><strong>Shipping:</strong> {{ order.shippingAddress }}</span>
+          <span *ngIf="order.remarks"><strong>Notes:</strong> {{ order.remarks }}</span>
+        </div>
+
+        <div *ngIf="loadingOrderItems.has(order.id)" class="text-xs text-slate-500 py-2">Loading order items...</div>
+
+        <table *ngIf="!loadingOrderItems.has(order.id) && (orderItemsMap.get(order.id)?.length || 0) > 0" class="bb-items-table">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th class="right">Qty</th>
+              <th>Unit</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of orderItemsMap.get(order.id)">
+              <td>{{ item.productName || item.customProductName || ('Product #' + item.productId) }}</td>
+              <td class="right">{{ item.quantity }}</td>
+              <td>{{ item.unit || 'pcs' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </ng-container>
+
+  <!-- ===================== TAB 2: INBOX ===================== -->
   <ng-container *ngIf="!loading && activeTab === 'inbox'">
 
     <div *ngIf="inboxOrders.length === 0" class="bb-empty">
@@ -73,11 +133,13 @@
             </div>
             <div class="bb-quote-actions">
               <div class="bb-quote-total">
-                Total: <strong>Rs {{ getQuoteTotal(quote) | number:'1.2-2' }}</strong>
+                Total: <strong>Rs {{ getSelectedQuoteTotal(quote) | number:'1.2-2' }}</strong>
                 <span class="bb-delivery"> (+ Rs {{ quote.deliveryCharge | number:'1.2-2' }} delivery)</span>
               </div>
               <button class="bb-btn-reject" (click)="rejectQuote(quote.quoteId)">✖ Reject</button>
-              <button class="bb-btn-approve" (click)="approveQuote(quote.quoteId, order.orderId)">✔ Accept</button>
+              <button class="bb-btn-approve" [disabled]="!hasSelectedQuoteItems(quote)" (click)="acceptOrRequestQuote(quote, order.orderId)">
+                {{ isCustomQuoteSelection(quote) ? '📩 Request Selected' : '✔ Accept' }}
+              </button>
             </div>
           </div>
 
@@ -85,6 +147,7 @@
           <table class="bb-items-table">
             <thead>
               <tr>
+                <th style="width: 36px;"></th>
                 <th>Product</th>
                 <th class="right">Qty</th>
                 <th class="right">Unit Rate</th>
@@ -92,11 +155,17 @@
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let item of quote.items">
+              <tr *ngFor="let item of quote.items" [class.opacity-50]="!item.selected">
+                <td>
+                  <input type="checkbox" [(ngModel)]="item.selected" class="cursor-pointer w-4 h-4 accent-emerald-600">
+                </td>
                 <td>{{ item.productName }}</td>
-                <td class="right">{{ item.quotedQuantity }}</td>
+                <td class="right">
+                  <input type="number" [(ngModel)]="item.customQuantity" [disabled]="!item.selected" min="1"
+                    class="w-20 text-right border border-slate-300 rounded px-2 py-0.5 text-xs font-semibold bg-white">
+                </td>
                 <td class="right">Rs {{ item.unitRate | number:'1.2-2' }}</td>
-                <td class="right"><strong>Rs {{ item.totalAmount | number:'1.2-2' }}</strong></td>
+                <td class="right"><strong>Rs {{ ((item.selected ? (item.customQuantity || 0) : 0) * (item.unitRate || 0)) | number:'1.2-2' }}</strong></td>
               </tr>
             </tbody>
           </table>

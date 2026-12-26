@@ -26,10 +26,14 @@ export class OtpPopupComponent implements OnInit, OnDestroy {
   canResend = false;
 
   show$: Observable<boolean>;
+  otpError$: Observable<string | null>;
+  otpVerifying$: Observable<boolean>;
   showSub!: Subscription;
 
   constructor(private ui: UiService) {
     this.show$ = this.ui.showOtp$;
+    this.otpError$ = this.ui.otpError$;
+    this.otpVerifying$ = this.ui.otpVerifying$;
   }
 
   ngOnInit() {
@@ -54,6 +58,7 @@ export class OtpPopupComponent implements OnInit, OnDestroy {
   }
 
   onInput(event: Event) {
+    this.ui.setOtpError(null);
     const input = (event.target as HTMLInputElement).value.toUpperCase();
     const valid = /^[A-Z0-9]*$/;
     if (!valid.test(input)) {
@@ -93,16 +98,20 @@ export class OtpPopupComponent implements OnInit, OnDestroy {
     }
   }
 
-  // ✅ Fixed submit
+  // ✅ Keep popup open until parent closes on success or user cancels
   submit() {
-    if (this.otp.length === 6) {
-      this.submitOtp.emit(this.otp); // send string to parent
-      this.ui.closeOtp();
+    if (this.otp.length !== 6) {
+      this.ui.setOtpError('Please enter all 6 characters of your OTP.');
+      return;
     }
+    this.ui.setOtpError(null);
+    this.ui.setOtpVerifying(true);
+    this.submitOtp.emit(this.otp);
   }
 
   resend() {
     if (!this.canResend) return;
+    this.ui.setOtpError(null);
     this.resetOtp();
     this.resendOtp.emit(); // emit resend event
     this.startTimer();

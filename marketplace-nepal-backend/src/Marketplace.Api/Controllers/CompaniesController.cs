@@ -98,11 +98,22 @@ namespace Marketplace.Api.Controllers
 
             try
             {
+                var fgUpperCheck = (req.ApproveFg ?? string.Empty).ToUpperInvariant();
+                if (fgUpperCheck == "S" || fgUpperCheck == "N")
+                {
+                    var targetCompany = await _companies.GetByIdAsync(req.CompanyId);
+                    if (targetCompany != null && string.Equals(targetCompany.CompanyType, "ADMIN", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return BadRequest(new { success = false, message = "Super Admin company cannot be suspended or rejected." });
+                    }
+                }
+
                 // 1️⃣ Update company + users and get admin emails
                 var (totalRows, emails) = await _companies.ApproveCompanyAsync(
                     req.CompanyId,
                     req.ApproveFg,
-                    req.RejectComment);
+                    req.RejectComment ?? string.Empty,
+                    req.SuspendTs);
 
                 // 2️⃣ Assign categories if provided
                 if (!string.IsNullOrWhiteSpace(req.AssignCategory))
@@ -120,27 +131,31 @@ namespace Marketplace.Api.Controllers
                 // 3️⃣ Send email to Cadmin users if approved
                 if (req.ApproveFg.ToUpper() == "Y" && emails.Any())
                 {
-                    var html = @"
-                <h3>Congratulations</h3>
-                <p>Your company has been approved successfully.</p>
-                <p>You can now log in and start using the system.</p>";
+                    var bodyHtml = @"
+                        <h3 style=""margin-top:0;color:#0f172a;"">Congratulations!</h3>
+                        <p>Your company has been <strong>approved</strong> on Nepal Distributors.</p>
+                        <p>You can now sign in and start placing orders, managing products, and connecting with partners.</p>";
+                    var html = Marketplace.Api.Services.Helper.MailHelper.WrapEmail("Company Approved", bodyHtml);
 
                     foreach (var email in emails)
                     {
                         await _emailService.SendAsync(
                             email,
-                            "Company Approved",
+                            "Company Approved - Nepal Distributors",
                             html
                         );
                     }
                 }
 
+                var fgUpper = (req.ApproveFg ?? string.Empty).ToUpperInvariant();
                 return Ok(new
                 {
                     success = true,
-                    message = req.ApproveFg.ToUpper() == "Y"
+                    message = fgUpper == "Y"
                         ? "Company approved successfully."
-                        : "Company rejected.",
+                        : fgUpper == "S"
+                            ? "Company suspended."
+                            : "Company rejected.",
                     totalRows
                 });
             }
@@ -150,8 +165,36 @@ namespace Marketplace.Api.Controllers
             }
         }
 
+        [HttpGet("{id:long}/categories")]
+        [AuthorizeRoles(CompanyTypes = "ADMIN", Roles = "admin")]
+        public async Task<IActionResult> GetAssignedCategories(long id)
+        {
+            var ids = await _companies.GetAssignedCategoryIdsAsync(id);
+            return Ok(ids);
+        }
+
+        public class AssignCategoriesPayload
+        {
+            public List<long> CategoryIds { get; set; } = new();
+        }
+
+        [HttpPost("{id:long}/categories")]
+        [AuthorizeRoles(CompanyTypes = "ADMIN", Roles = "admin")]
+        public async Task<IActionResult> SaveAssignedCategories(long id, [FromBody] AssignCategoriesPayload payload)
+        {
+            await _companies.ClearCompanyCategoriesAsync(id);
+            if (payload?.CategoryIds != null)
+            {
+                foreach (var catId in payload.CategoryIds.Distinct())
+                {
+                    await _companies.AssignCategoryAsync(catId, id);
+                }
+            }
+            return Ok(new { success = true, message = "Categories updated successfully." });
+        }
+
         [HttpGet("{id}/detail")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin")]
         public async Task<IActionResult> GetCompanyDetail(int id)
         {
             var result = await _companies.GetCompanyDetailAsync(id);
@@ -256,7 +299,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpGet("{id}/notifications")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin")]
         public async Task<IActionResult> GetSettings(long id)
         {
             var result = await _companies.GetNotificationSettingsAsync(id);
@@ -264,11 +307,49 @@ namespace Marketplace.Api.Controllers
             return Ok(new { success = true, data = result });
         }
         [HttpPost("notifications/update")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin")]
         public async Task<IActionResult> UpdateSettings([FromBody] UpdateNotificationSettingsRequest request)
         {
             await _companies.UpdateNotificationSettingsAsync(request);
             return Ok(new { success = true, message = "Settings updated!" });
+        }
+
+        public class SaveOrderAccessPayload
+        {
+            public string OrderFlowMode { get; set; } = "H";
+            public List<string> AccessTypes { get; set; } = new();
+        }
+
+        public class AddCreditPayload
+        {
+            public int Amount { get; set; }
+        }
+
+        [HttpGet("{id:long}/order-access")]
+        [AuthorizeRoles(CompanyTypes = "ADMIN", Roles = "admin")]
+        public async Task<IActionResult> GetOrderAccess(long id)
+        {
+            var (mode, types) = await _companies.GetOrderAccessAsync(id);
+            return Ok(new { success = true, orderFlowMode = mode, accessTypes = types });
+        }
+
+        [HttpPost("{id:long}/order-access")]
+        [AuthorizeRoles(CompanyTypes = "ADMIN", Roles = "admin")]
+        public async Task<IActionResult> SaveOrderAccess(long id, [FromBody] SaveOrderAccessPayload payload)
+        {
+            if (payload == null) return BadRequest(new { success = false, message = "Invalid payload." });
+            await _companies.SaveOrderAccessAsync(id, payload.OrderFlowMode, payload.AccessTypes ?? new List<string>());
+            return Ok(new { success = true, message = "Order access configuration saved." });
+        }
+
+        [HttpPost("{id:long}/add-credit")]
+        [AuthorizeRoles(CompanyTypes = "ADMIN", Roles = "admin")]
+        public async Task<IActionResult> AddCredit(long id, [FromBody] AddCreditPayload payload)
+        {
+            if (payload == null || payload.Amount == 0)
+                return BadRequest(new { success = false, message = "Credit amount must be non-zero." });
+            var newCredits = await _companies.AddCompanyCreditsAsync(id, payload.Amount);
+            return Ok(new { success = true, credits = newCredits, message = "Credits updated successfully." });
         }
     }
 

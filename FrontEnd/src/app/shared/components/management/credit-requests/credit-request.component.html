@@ -1,0 +1,71 @@
+<div class="min-h-screen bg-slate-50 py-6 px-4">
+  <div class="max-w-lg mx-auto space-y-4">
+    <!-- Header -->
+    <div class="rounded-2xl bg-slate-900 text-white p-5 shadow-md">
+      <h1 class="text-lg font-bold">Request Credits</h1>
+      <p *ngIf="userName || userEmail" class="text-xs text-slate-300 mt-1">
+        {{ userName }} <span *ngIf="userEmail">({{ userEmail }})</span>
+      </p>
+    </div>
+
+    <div *ngIf="loading" class="rounded-2xl bg-white p-8 text-center text-xs text-slate-500 border border-slate-200">
+      Loading payment details...
+    </div>
+
+    <ng-container *ngIf="!loading">
+      <!-- Section 1: Fpay QR -->
+      <div class="rounded-2xl bg-white p-5 border border-slate-200 shadow-xs text-center space-y-3">
+        <div class="text-xs font-bold uppercase tracking-wider text-slate-500">1. Fpay QR</div>
+        <div *ngIf="qrImage; else noQr" class="inline-block rounded-xl border border-slate-200 p-2 bg-slate-50">
+          <img [src]="getQrImageUrl()" alt="Fpay QR" class="max-h-60 mx-auto object-contain rounded-lg" />
+        </div>
+        <ng-template #noQr>
+          <p class="text-xs text-amber-600 font-medium py-4">QR image not configured yet by Admin.</p>
+        </ng-template>
+      </div>
+
+      <!-- Section 2: Remarks Text -->
+      <div class="rounded-2xl bg-amber-50 border border-amber-200 p-4 space-y-1">
+        <div class="text-xs font-bold uppercase tracking-wider text-amber-800">2. Payment Instructions</div>
+        <p class="text-xs text-amber-900 leading-relaxed">{{ remarksText }}</p>
+      </div>
+
+      <!-- Section 3: Credit Amount Form -->
+      <div class="rounded-2xl bg-white p-5 border border-slate-200 shadow-xs space-y-3">
+        <div class="text-xs font-bold uppercase tracking-wider text-slate-500">3. Credit Amount</div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Number of Credits</label>
+          <input type="number" [(ngModel)]="quantity" min="1" step="1"
+            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        </div>
+        <div class="rounded-xl bg-teal-50 border border-teal-200 px-4 py-3 flex items-center justify-between">
+          <span class="text-xs font-semibold text-teal-800">{{ quantity || 0 }} × Rs. {{ creditPrice }}</span>
+          <span class="text-base font-extrabold text-teal-900 tabular-nums">= Rs. {{ calculatedAmount | number:'1.2-2' }}</span>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Remarks (Optional)</label>
+          <input type="text" [(ngModel)]="remarks" placeholder="Name, email, transaction ref..."
+            class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        </div>
+      </div>
+
+      <!-- Section 4: Upload Receipt Form -->
+      <div class="rounded-2xl bg-white p-5 border border-slate-200 shadow-xs space-y-3">
+        <div class="text-xs font-bold uppercase tracking-wider text-slate-500">4. Upload Payment Receipt</div>
+        <input #receiptInput type="file" accept="image/*,.pdf" (change)="onFileSelected($event)" class="hidden" />
+        <button type="button" (click)="receiptInput.click()"
+          class="w-full rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 py-4 text-xs font-semibold text-slate-700 hover:border-teal-500 hover:bg-teal-50/40 transition-all">
+          {{ selectedFile ? 'Selected: ' + selectedFile.name : 'Tap to Choose Receipt Image' }}
+        </button>
+        <div *ngIf="previewUrl" class="rounded-xl border border-slate-200 p-2 bg-slate-50 text-center">
+          <img [src]="previewUrl" alt="Receipt Preview" class="max-h-48 mx-auto rounded-lg object-contain" />
+        </div>
+
+        <button type="button" (click)="submit()" [disabled]="submitting || submitted"
+          class="w-full rounded-xl bg-teal-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-teal-700 disabled:opacity-50 transition-all">
+          {{ submitting ? 'Submitting...' : (submitted ? 'Submitted!' : 'Submit Credit Request') }}
+        </button>
+      </div>
+    </ng-container>
+  </div>
+</div>
