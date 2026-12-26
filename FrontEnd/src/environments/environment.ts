@@ -3,7 +3,7 @@ export const environment = {
   apiBaseUrl: 'https://localhost:49856',
   googleClientId: '18394576174-vv1lsjd434m63mvjo9agtm0f8cphjfoq.apps.googleusercontent.com',
   facebookAppId: '1214519130615264',  
-  vapidKey: "BHqqngvypTjH0DfO8X3TaYOqmAVzasvEgpwU96tUUKDN9hZ-nJgqJWpweOLdv7diRwDtQXWLIyVTrTcVYY4wQmY",
+  vapidKey: "BGdpzZ1Vs4DGBIfF9u4R9nlcxvoNMTMPECnxRn13ewcpmxd2Jwn-idhU0k4iYlJMm4zRn3U-CClsPTbu_sg3Ym0",
   firebaseConfig : {
   apiKey: "AIzaSyCRJKZyJioysAUkE_vdT9pwMTpoDyL8454",
   authDomain: "nepaldesc.firebaseapp.com",

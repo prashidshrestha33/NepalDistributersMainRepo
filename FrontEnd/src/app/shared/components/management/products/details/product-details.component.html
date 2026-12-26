@@ -132,7 +132,7 @@
           </div>
 
           <!-- Action Buttons -->
-          <div class="flex items-center gap-3">
+          <div *ngIf="isAdmin" class="flex items-center gap-3">
             <button *ngIf="product?.status !== 'Approved'" (click)="openReason('Approved')"
               class="group flex items-center gap-2 px-5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white text-[13px] font-black rounded-xl transition-all duration-300 shadow-lg shadow-emerald-200 active:scale-95">
               <svg xmlns="http://www.w3.org/2000/svg"

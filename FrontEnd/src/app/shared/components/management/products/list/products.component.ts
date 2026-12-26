@@ -80,7 +80,7 @@ export class ProductsComponent implements OnInit {
   sortColumn: string = '';
   sortDirection: 'asc' | 'desc' = 'asc';
   activeStatusFilter: 'all' | 'active' | 'inactive' = 'all';
-  approvalFilter: 'all' | 'approved' | 'waiting' = 'all';
+  approvalFilter: 'all' | 'approved' | 'waiting' | 'rejected' = 'all';
   selectedCompanyFilter: string = '';
   availableCompanies: string[] = [];
   isMyProducts: boolean = false;
@@ -88,6 +88,7 @@ export class ProductsComponent implements OnInit {
   stats = {
     myProductsCount: 0,
     waitingApprovalCount: 0,
+    rejectedCount: 0,
     globalCatalogCount: 0,
     topBrands: [] as any[],
     topManufacturers: [] as any[]
@@ -216,6 +217,7 @@ export class ProductsComponent implements OnInit {
           globalCatalogCount: data.globalCatalogCount || 0,
           myProductsCount: data.myProductsCount || 0,
           waitingApprovalCount: data.waitingApprovalCount || 0,
+          rejectedCount: data.rejectedCount || 0,
           topBrands: data.topBrands || [],
           topManufacturers: data.topManufacturers || []
         };
@@ -478,6 +480,64 @@ approveProduct(product: Product) {
   this.showApproveModal = true;
 }
 
+async rejectProduct(product: Product) {
+  const res = await Swal.fire({
+    title: `Reject "${product.name}"?`,
+    input: 'text',
+    inputLabel: 'Rejection Reason (optional)',
+    inputPlaceholder: 'Enter reason...',
+    showCancelButton: true,
+    confirmButtonText: 'Reject',
+    confirmButtonColor: '#e11d48'
+  });
+  if (!res.isConfirmed) return;
+
+  const claims = this.authService.getTokenClaims();
+  const email = claims?.email ||
+                claims?.['email'] ||
+                claims?.['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'] ||
+                '';
+
+  const payload = {
+    id: product.id,
+    action: 'Rejected',
+    remarks: (res.value || 'Rejected by admin').toString(),
+    email
+  };
+
+  this.productService.ApprovedProductById(product.id, payload).subscribe({
+    next: () => {
+      this.refreshProductList();
+      this.fetchStats();
+      this.showSnackbar('Product rejected.', 'warning');
+    },
+    error: (err) => {
+      console.error('Error rejecting product:', err);
+      this.showSnackbar('Failed to reject product', 'error');
+    }
+  });
+}
+
+isProductApproved(product: any): boolean {
+  const status = (product?.status || '').toString().trim().toLowerCase();
+  const approveFg = (product?.approveFg ?? product?.approve_fg ?? '').toString().trim().toUpperCase();
+  return status === 'approved' || approveFg === '1' || approveFg === 'Y';
+}
+
+isProductRejected(product: any): boolean {
+  return (product?.status || '').toString().trim().toLowerCase() === 'rejected';
+}
+
+private isRejectedOlderThanOneWeek(product: any): boolean {
+  if (!this.isProductRejected(product)) return false;
+  const rawDate = product?.approveTs || product?.updatedAt || product?.createdAt;
+  if (!rawDate) return false;
+  const rejectedTime = new Date(rawDate).getTime();
+  if (Number.isNaN(rejectedTime)) return false;
+  const oneWeekMs = 7 * 24 * 60 * 60 * 1000;
+  return Date.now() - rejectedTime > oneWeekMs;
+}
+
 removeProduct(product: Product) {
   // Open modal for removal like approve
   this.approveProduct(product);
@@ -570,7 +630,7 @@ downloadTemplate() {
     this.updateBulkButtonState();
   }
 
-  filterByApprovalPill(filter: 'all' | 'approved' | 'waiting') {
+  filterByApprovalPill(filter: 'all' | 'approved' | 'waiting' | 'rejected') {
     if (filter !== 'all' && this.approvalFilter === filter) {
       this.approvalFilter = 'all';
     } else {
@@ -581,12 +641,13 @@ downloadTemplate() {
 
   applyClientFilters() {
     this.filteredProducts = this.products.filter((p: any) => {
+      if (this.isRejectedOlderThanOneWeek(p)) return false;
       if (this.approvalFilter !== 'all') {
-        const status = (p.status || '').toString().trim().toLowerCase();
-        const approveFg = (p.approveFg ?? p.approve_fg ?? '').toString().trim().toUpperCase();
-        const isApproved = status === 'approved' || approveFg === '1' || approveFg === 'Y';
+        const isApproved = this.isProductApproved(p);
+        const isRejected = this.isProductRejected(p);
         if (this.approvalFilter === 'approved' && !isApproved) return false;
-        if (this.approvalFilter === 'waiting' && (isApproved || status === 'rejected')) return false;
+        if (this.approvalFilter === 'waiting' && (isApproved || isRejected)) return false;
+        if (this.approvalFilter === 'rejected' && !isRejected) return false;
       }
       if (this.selectedCompanyFilter) {
         const cname = (p.companyName || p.createdByName || '').toString().trim();
@@ -646,7 +707,7 @@ downloadTemplate() {
         this.canBulkApprove = false;
         this.allSelected = false;
         this.loading = false;
-        this.applyClientFilters();
+        this.refreshProductList();
         this.fetchStats();
         this.showSnackbar(
           `${selectedProducts.length} product(s) ${action.toLowerCase()} successfully!`,

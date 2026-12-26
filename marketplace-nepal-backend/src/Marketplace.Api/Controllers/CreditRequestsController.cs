@@ -1,6 +1,8 @@
 using Dapper;
+using Marketpalce.Repository.Repositories.StaticValueReop;
 using Marketplace.Api.Filters;
 using Marketplace.Api.Services.EmailService;
+using Marketplace.Api.Services.Helper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -20,11 +22,13 @@ namespace Marketplace.Api.Controllers
     {
         private readonly IDbConnection _db;
         private readonly IEmailService _emailService;
+        private readonly IStaticValueRepository _staticValueRepo;
 
-        public CreditRequestsController(IDbConnection db, IEmailService emailService)
+        public CreditRequestsController(IDbConnection db, IEmailService emailService, IStaticValueRepository staticValueRepo)
         {
             _db = db;
             _emailService = emailService;
+            _staticValueRepo = staticValueRepo;
         }
 
         private async Task EnsureCreditTablesAsync()
@@ -325,17 +329,33 @@ namespace Marketplace.Api.Controllers
             if (string.IsNullOrWhiteSpace(recipient))
                 return BadRequest(new { success = false, message = "No recipient email found for this request." });
 
-            var bodyHtml = $@"
-                <p>Hello <strong>{System.Net.WebUtility.HtmlEncode((string)(info?.UserName ?? "Partner"))}</strong>,</p>
-                <p>Regarding your Credit Request <strong>#{requestId}</strong> ({System.Net.WebUtility.HtmlEncode((string)(info?.CompanyName ?? ""))}):</p>
+            var subject = payload?.Subject ?? $"Credit Request #{requestId} Update";
+            var userName = System.Net.WebUtility.HtmlEncode((string)(info?.UserName ?? "Partner"));
+            var companyName = System.Net.WebUtility.HtmlEncode((string)(info?.CompanyName ?? ""));
+            var encodedMsg = System.Net.WebUtility.HtmlEncode(payload?.Message ?? "");
+
+            var placeholders = new Dictionary<string, string>
+            {
+                { "#UserName#", userName },
+                { "#RequestId#", requestId.ToString() },
+                { "#CompanyName#", companyName },
+                { "#Message#", encodedMsg }
+            };
+
+            var html = await MailHelper.GetTemplateAsync(_staticValueRepo, "CreditRequestMailTemplate", placeholders, subject);
+            if (string.IsNullOrWhiteSpace(html))
+            {
+                var bodyHtml = $@"
+                <p>Hello <strong>{userName}</strong>,</p>
+                <p>Regarding your Credit Request <strong>#{requestId}</strong> ({companyName}):</p>
                 <div style=""background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;margin:16px 0;"">
-                    {System.Net.WebUtility.HtmlEncode(payload?.Message ?? "")}
+                    {encodedMsg}
                 </div>
                 <p>Regards,<br/><strong>Nepal Distributors Admin</strong></p>";
+                html = MailHelper.WrapEmail(subject, bodyHtml);
+            }
 
-            var html = Marketplace.Api.Services.Helper.MailHelper.WrapEmail(payload?.Subject ?? $"Credit Request #{requestId} Update", bodyHtml);
-
-            await _emailService.SendAsync(recipient, payload?.Subject ?? $"Credit Request #{requestId} Update", html);
+            await _emailService.SendAsync(recipient, subject, html);
             return Ok(new { success = true, message = $"Email sent to {recipient}." });
         }
     }

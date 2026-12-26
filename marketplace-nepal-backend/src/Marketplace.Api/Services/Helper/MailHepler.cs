@@ -78,7 +78,8 @@ namespace Marketplace.Api.Services.Helper
         public static async Task<string?> GetTemplateAsync(
             IStaticValueRepository repo,
             string templateKey,
-            Dictionary<string, string> placeholders)
+            Dictionary<string, string> placeholders,
+            string title = "Verification & Security")
         {
             if (repo == null) throw new ArgumentNullException(nameof(repo));
             if (string.IsNullOrWhiteSpace(templateKey))
@@ -101,7 +102,7 @@ namespace Marketplace.Api.Services.Helper
                 ? $@"<table width=""100%"" cellpadding=""0"" cellspacing=""0"">{rawBody}</table>"
                 : rawBody;
 
-            string template = WrapEmail("Verification & Security", innerContent);
+            string template = WrapEmail(title, innerContent);
 
             if (placeholders != null)
             {

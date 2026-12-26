@@ -1,4 +1,5 @@
 using Marketpalce.Repository.Repositories.ComponyRepo;
+using Marketpalce.Repository.Repositories.StaticValueReop;
 using Marketpalce.Repository.Repositories.UserReop;
 using Marketplace.Api.Models;
 using Marketplace.Api.Services.Company;
@@ -26,14 +27,16 @@ namespace Marketplace.Api.Controllers
         private readonly ICompanyTypeService _companyTypeService;
         private readonly IEmailService _emailService;
         private readonly IUserRepository _users;
+        private readonly IStaticValueRepository _staticValueRepo;
 
         public CompaniesController(ICompanyRepository companies, ICompanyTypeService companyTypeService,
-            IEmailService emailService, IUserRepository users)
+            IEmailService emailService, IUserRepository users, IStaticValueRepository staticValueRepo)
         {
             _emailService = emailService;
             _companies = companies;
             _companyTypeService = companyTypeService;
             _users = users;
+            _staticValueRepo = staticValueRepo;
         }
         [HttpGet("send-registration-link")]
         [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin")]
@@ -68,12 +71,19 @@ namespace Marketplace.Api.Controllers
 
 
         /// <summary>
-        /// Get company by id. Any authenticated user can view.
+        /// Get company by id. Any authenticated user can view their own company; ADMIN can view any.
         /// </summary>
         [HttpGet("{id:long}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Retailer", Roles = "admin")]
         public async Task<IActionResult> GetById(long id)
         {
+            var claimCompanyId = HttpContext.User.GetClaimValue("company_id");
+            var claimCompanyType = HttpContext.User.GetClaimValue("company_type");
+            if (!string.Equals(claimCompanyType, "ADMIN", StringComparison.OrdinalIgnoreCase)
+                && (!long.TryParse(claimCompanyId, out var cid) || cid != id))
+            {
+                return Forbid();
+            }
+
             var c = await _companies.GetByIdAsync(id);
             if (c == null) return NotFound();
             return Ok(c);
@@ -131,11 +141,16 @@ namespace Marketplace.Api.Controllers
                 // 3️⃣ Send email to Cadmin users if approved
                 if (req.ApproveFg.ToUpper() == "Y" && emails.Any())
                 {
-                    var bodyHtml = @"
+                    var placeholders = new Dictionary<string, string>();
+                    var html = await MailHelper.GetTemplateAsync(_staticValueRepo, "CompanyApprovedTemplate", placeholders, "Company Approved");
+                    if (string.IsNullOrWhiteSpace(html))
+                    {
+                        var bodyHtml = @"
                         <h3 style=""margin-top:0;color:#0f172a;"">Congratulations!</h3>
                         <p>Your company has been <strong>approved</strong> on Nepal Distributors.</p>
                         <p>You can now sign in and start placing orders, managing products, and connecting with partners.</p>";
-                    var html = Marketplace.Api.Services.Helper.MailHelper.WrapEmail("Company Approved", bodyHtml);
+                        html = MailHelper.WrapEmail("Company Approved", bodyHtml);
+                    }
 
                     foreach (var email in emails)
                     {

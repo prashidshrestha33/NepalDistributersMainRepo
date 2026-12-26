@@ -127,6 +127,7 @@ export class ProductFormComponent implements OnInit {
   assignSelectedCategoryIds: number[] = [];
   assignPendingCategoryId: number = 0;
   savingCompanyCategories = false;
+  approveOnUpdate = false;
 
 
   constructor(
@@ -148,7 +149,7 @@ export class ProductFormComponent implements OnInit {
       brandId: ['', Validators.required],
       manufacturerId: ['', Validators.required],
       unit: ['', Validators.required],
-      rate: [0, [Validators.required, Validators.min(1)]],
+      rate: [0, [Validators.required, Validators.min(0)]],
       hsCode: [''],
       activeFlag: [true]
     });
@@ -581,54 +582,32 @@ export class ProductFormComponent implements OnInit {
      CATEGORY
   ========================================================= */
 
-  async onCategoryChosen(categoryId: number) {
-    const normalizedId = categoryId && categoryId > 0 ? Number(categoryId) : 0;
-    const prevId = this.previousCategoryId;
-
-    this.selectedCategoryId = normalizedId > 0 ? normalizedId : undefined;
-    this.form.get('categoryId')?.setValue(normalizedId > 0 ? normalizedId : null);
-
+  get categoryAccessWarning(): string | null {
+    const normalizedId = this.selectedCategoryId ? Number(this.selectedCategoryId) : 0;
     if (
-      this.isHandlingCategoryCheck ||
       !this.isAdmin ||
       !this.editMode ||
       !this.productCompanyId ||
       this.productCompanyId === this.currentCompanyId ||
       !this.companyCategoriesLoaded ||
-      normalizedId <= 0 ||
-      normalizedId === prevId
+      normalizedId <= 0
     ) {
-      if (normalizedId > 0) {
-        this.previousCategoryId = normalizedId;
-      }
-      return;
+      return null;
     }
 
     if (!this.companyHasCategoryRight(normalizedId, this.productCompanyAssignedCategoryIds)) {
-      this.isHandlingCategoryCheck = true;
       const compName = this.productCompanyName || 'this company';
-      const result = await Swal.fire({
-        icon: 'warning',
-        title: 'Category Access Warning',
-        html: `The <b>${compName}</b> company does not have right for this category.<br/><br/>Do you want to still update the category, as the company who created the product cannot see this product?`,
-        showCancelButton: true,
-        confirmButtonText: 'Yes',
-        cancelButtonText: 'No',
-        confirmButtonColor: '#2563eb',
-        cancelButtonColor: '#64748b'
-      });
-      this.isHandlingCategoryCheck = false;
+      return `The ${compName} company does not have right for this category. The company who created the product cannot see this product.`;
+    }
+    return null;
+  }
 
-      if (result.isConfirmed) {
-        this.previousCategoryId = normalizedId;
-        this.openCompanyCategoryAssignModal(normalizedId);
-      } else {
-        this.isHandlingCategoryCheck = true;
-        this.selectedCategoryId = prevId;
-        this.form.get('categoryId')?.setValue(prevId ?? null);
-        setTimeout(() => { this.isHandlingCategoryCheck = false; }, 0);
-      }
-    } else {
+  onCategoryChosen(categoryId: number) {
+    const normalizedId = categoryId && categoryId > 0 ? Number(categoryId) : 0;
+
+    this.selectedCategoryId = normalizedId > 0 ? normalizedId : undefined;
+    this.form.get('categoryId')?.setValue(normalizedId > 0 ? normalizedId : null);
+    if (normalizedId > 0) {
       this.previousCategoryId = normalizedId;
     }
   }
@@ -791,11 +770,32 @@ export class ProductFormComponent implements OnInit {
      SUBMIT
   ========================================================= */
 
-  onSubmit() {
+  async onSubmit() {
 
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
+    }
+
+    if (this.categoryAccessWarning) {
+      const ackKey = `catWarnAck_${this.productId || 0}_${this.selectedCategoryId || 0}`;
+      if (localStorage.getItem(ackKey) !== 'true') {
+        const compName = this.productCompanyName || 'this company';
+        const result = await Swal.fire({
+          icon: 'warning',
+          title: 'Category Access Warning',
+          html: `The <b>${compName}</b> company does not have right for this category.<br/><br/>Do you want to still update the category, as the company who created the product cannot see this product?`,
+          showCancelButton: true,
+          confirmButtonText: 'Yes',
+          cancelButtonText: 'No',
+          confirmButtonColor: '#2563eb',
+          cancelButtonColor: '#64748b'
+        });
+        if (!result.isConfirmed) {
+          return;
+        }
+        localStorage.setItem(ackKey, 'true');
+      }
     }
 
     const product: Product = {
@@ -803,6 +803,9 @@ export class ProductFormComponent implements OnInit {
       isFeatured: true,
       activeFlag: this.form.get('activeFlag')?.value ?? true
     };
+    if (!this.isAdmin && this.editMode) {
+      product.status = 'Pending';
+    }
 
     this.loading = true;
 
@@ -832,33 +835,50 @@ export class ProductFormComponent implements OnInit {
     req$.subscribe({
 
       next: () => {
+        const finishSave = (msg: string) => {
+          this.loading = false;
+          if (this.isModal) {
+            this.productSaved.emit();
+            this.closeModal.emit();
+            return;
+          }
+          this.router.navigate(
+            ['/management/products'],
+            {
+              state: {
+                snackbar: {
+                  message: msg,
+                  success: true
+                }
+              }
+            }
+          );
+        };
 
-        this.loading = false;
+        if (this.isAdmin && this.editMode && this.approveOnUpdate && this.productId) {
+          const claims = this.authService.getTokenClaims();
+          const email =
+            claims?.email ||
+            claims?.['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'] ||
+            claims?.sub ||
+            '';
+          this.productService.ApprovedProductById(this.productId, {
+            id: this.productId,
+            action: 'Approved',
+            remarks: 'Approved during product update',
+            email
+          } as any).subscribe({
+            next: () => finishSave('Product updated and approved!'),
+            error: () => finishSave('Product updated (auto-approve failed).')
+          });
+          return;
+        }
 
         const message =
           this.editMode
             ? 'Product updated successfully!'
             : 'Product added successfully!';
-
-
-        if (this.isModal) {
-          this.productSaved.emit();
-          this.closeModal.emit();
-          return;
-        }
-
-        this.router.navigate(
-          ['/management/products'],
-          {
-            state: {
-              snackbar: {
-                message: message,
-                success: true
-              }
-            }
-          }
-        );
-
+        finishSave(message);
       },
 
       error: err => {

@@ -1,9 +1,18 @@
 using FirebaseAdmin.Messaging;
+using Marketpalce.Repository.Repositories.StaticValueReop;
+using Marketplace.Model.Models;
 
 namespace Marketplace.Api.Services.FcmNotificationService
 {
     public class FcmNotificationService : IFcmNotificationService
     {
+        private readonly IStaticValueRepository _staticValueRepo;
+
+        public FcmNotificationService(IStaticValueRepository staticValueRepo)
+        {
+            _staticValueRepo = staticValueRepo;
+        }
+
         public async Task<string> SendToUserAsync(
             string fcmToken,
             string title,
@@ -47,17 +56,34 @@ namespace Marketplace.Api.Services.FcmNotificationService
             string orderId,
             string orderNumber)
         {
+            string title = "New Order";
+            string body = $"Order #{orderNumber} has been placed for products in your category.";
+
+            try
+            {
+                var tpl = await _staticValueRepo.GetSingleAsync(new StaticValueFilter { key = "PushNewOrderTemplate" });
+                if (tpl != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(tpl.StaticDesc))
+                        title = tpl.StaticDesc.Replace("#OrderNumber#", orderNumber).Replace("#OrderId#", orderId);
+                    if (!string.IsNullOrWhiteSpace(tpl.StaticData))
+                        body = tpl.StaticData.Replace("#OrderNumber#", orderNumber).Replace("#OrderId#", orderId);
+                }
+            }
+            catch { }
+
             var data = new Dictionary<string, string>
             {
                 { "type", "order" },
                 { "orderId", orderId },
-                { "orderNumber", orderNumber }
+                { "orderNumber", orderNumber },
+                { "url", "/management/buyers-requests" }
             };
 
             return await SendToUserAsync(
                 fcmToken,
-                "New Order",
-                $"Order #{orderNumber} has been placed for products in your category.",
+                title,
+                body,
                 data
             );
         }

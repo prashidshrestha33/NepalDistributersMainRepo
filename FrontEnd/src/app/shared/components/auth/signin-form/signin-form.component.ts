@@ -107,7 +107,6 @@ this.isLoading=false;
   }
   this.isLoading = false;
   this.isSocialLoading = false;
-  this.ui.showStatus(this.errorMessage, 'error');
   setTimeout(() => this.errorMessage = '', 5000);
 
   console.error('HTTP Error:', error);
@@ -177,7 +176,6 @@ this.isLoading=true;
           this.ui.setOtpError(msg);
         } else {
           this.ui.closeOtp();
-          this.ui.showStatus(msg, 'error');
         }
       }
     });
@@ -266,7 +264,6 @@ this.isLoading=true;
                          error?.message ||
                          'Social login failed. Please try regular login.';
         this.errorMessage = errorMsg;
-        this.ui.showStatus(errorMsg, 'error');
       }
     });
   }

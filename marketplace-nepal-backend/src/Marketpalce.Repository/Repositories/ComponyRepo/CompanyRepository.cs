@@ -140,6 +140,29 @@ WHERE id = @Id;";
         {
             try
             {
+                const string autoApproveExpiredSql = @"
+UPDATE u
+SET u.approve_fg = 'Y',
+    u.approve_dt = SYSDATETIME(),
+    u.updated_at = SYSDATETIME()
+FROM dbo.users u
+INNER JOIN dbo.companies c ON u.company_id = c.id
+WHERE UPPER(ISNULL(c.approve_fg, '')) = 'S'
+  AND c.suspendts IS NOT NULL
+  AND c.suspendts <= SYSUTCDATETIME();
+
+UPDATE dbo.companies
+SET approve_fg = 'Y',
+    approve_ts = SYSDATETIME(),
+    updated_at = SYSDATETIME(),
+    reject_comment = NULL,
+    suspendts = NULL
+WHERE UPPER(ISNULL(approve_fg, '')) = 'S'
+  AND suspendts IS NOT NULL
+  AND suspendts <= SYSUTCDATETIME();";
+
+                await _db.ExecuteAsync(autoApproveExpiredSql);
+
                 const string sql = @"SELECT 
     id AS Id,
     name AS Name,
@@ -226,7 +249,7 @@ END
                 {
                     CategoryId = CategoryId,
                     CompanyId = companyId,
-                    PushNotification = "N"
+                    PushNotification = "Y"
                 });
 
                 return id;

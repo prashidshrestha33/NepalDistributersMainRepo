@@ -153,11 +153,20 @@ export class BuyerBidsComponent implements OnInit {
       });
     }
 
-    // Convert maps to arrays for template iteration
+    // Convert maps to arrays for template iteration, sorted by lowest total price first
     return Array.from(orderMap.values()).map(o => ({
       ...o,
-      quotes: Array.from(o.quotes.values())
+      quotes: Array.from(o.quotes.values()).sort(
+        (a: any, b: any) => this.getSelectedQuoteTotal(a) - this.getSelectedQuoteTotal(b)
+      )
     }));
+  }
+
+  isBestPriceQuote(order: any, quote: any): boolean {
+    const quotes = order?.quotes || [];
+    if (quotes.length === 0) return false;
+    const minTotal = Math.min(...quotes.map((q: any) => this.getSelectedQuoteTotal(q)));
+    return this.getSelectedQuoteTotal(quote) === minTotal;
   }
 
   hasSelectedQuoteItems(quote: any): boolean {

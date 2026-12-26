@@ -64,7 +64,7 @@ namespace Marketplace.Api.Services.Order
             var orderId = await _repository.CreateOrderAsync(request);
 
             // Only notify if status is processing and notification bypass is not explicitly requested
-            if (request.Status == "processing" && request.PreventNotification != true)
+            if (string.Equals(request.Status, "processing", StringComparison.OrdinalIgnoreCase) && request.PreventNotification != true)
             {
                 await SendFcmNotificationsForOrderAsync(orderId, request.OrderNumber);
             }
@@ -111,6 +111,18 @@ namespace Marketplace.Api.Services.Order
                             try
                             {
                                 await _repository.UpdateNotificationLogStatusAsync(notificationId, "e");
+                            }
+                            catch { }
+                        }
+                        if (ex is FirebaseAdmin.Messaging.FirebaseMessagingException fcmEx &&
+                            (fcmEx.MessagingErrorCode == FirebaseAdmin.Messaging.MessagingErrorCode.Unregistered ||
+                             fcmEx.MessagingErrorCode == FirebaseAdmin.Messaging.MessagingErrorCode.InvalidArgument ||
+                             fcmEx.MessagingErrorCode == FirebaseAdmin.Messaging.MessagingErrorCode.ThirdPartyAuthError ||
+                             ex.Message.Contains("third party webpush service", System.StringComparison.OrdinalIgnoreCase)))
+                        {
+                            try
+                            {
+                                await _repository.ClearStaleFcmTokenAsync(recipient.FmcToken);
                             }
                             catch { }
                         }

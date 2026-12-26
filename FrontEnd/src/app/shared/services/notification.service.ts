@@ -37,14 +37,37 @@ export class NotificationService {
           scope: '/'
         });
         await navigator.serviceWorker.ready;
-console.log(this.messaging);
-        // Get FCM token with VAPID key
-        const token = await getToken(this.messaging, {
-          vapidKey: environment.vapidKey,
-          serviceWorkerRegistration: registration
-        });
+        await registration.update().catch(() => {});
+
+        // If VAPID key changed or browser has an unverified cached subscription, reset it automatically
+        const syncedVapid = localStorage.getItem('fcm_vapid_key');
+        if (syncedVapid !== environment.vapidKey) {
+          const oldSub = await registration.pushManager.getSubscription();
+          if (oldSub) {
+            await oldSub.unsubscribe();
+          }
+        }
+
+        // Get FCM token with VAPID key; if stale subscription fails, reset push subscription and retry
+        let token: string | null = null;
+        try {
+          token = await getToken(this.messaging, {
+            vapidKey: environment.vapidKey,
+            serviceWorkerRegistration: registration
+          });
+        } catch (tokenErr) {
+          const existingSub = await registration.pushManager.getSubscription();
+          if (existingSub) {
+            await existingSub.unsubscribe();
+          }
+          token = await getToken(this.messaging, {
+            vapidKey: environment.vapidKey,
+            serviceWorkerRegistration: registration
+          });
+        }
 
         if (token) {
+          localStorage.setItem('fcm_vapid_key', environment.vapidKey);
           await this.saveFcmTokenToBackend(token);
           return token;
         } else {
@@ -62,7 +85,7 @@ console.log(this.messaging);
   listenForMessages() {
     try {
       onMessage(this.messaging, (payload) => {
-        if (payload.notification) {
+        if (payload?.notification || payload?.data) {
           this.handleIncomingNotification(payload);
         }
       });
@@ -72,9 +95,19 @@ console.log(this.messaging);
   }
 
   private handleIncomingNotification(payload: any) {
-    const title = payload.notification?.title || 'New Notification';
-    const body = payload.notification?.body || '';
+    const title = payload.notification?.title || payload.data?.title || 'New Notification';
+    const body = payload.notification?.body || payload.data?.body || '';
     const data = payload.data || {};
+
+    // Retailers are buyers and should not receive seller new-order notifications on shared browsers
+    try {
+      const claimsStr = localStorage.getItem('userClaims') || sessionStorage.getItem('userClaims');
+      const claims = claimsStr ? JSON.parse(claimsStr) : null;
+      const companyType = (claims?.company_type || claims?.companyType || '').toString().toUpperCase();
+      if (data.type === 'order' && companyType === 'RETAILER') {
+        return;
+      }
+    } catch { }
 
     const newNotification: ReceivedNotification = {
       id: Math.random().toString(36).substring(2, 9),
@@ -92,17 +125,21 @@ console.log(this.messaging);
     localStorage.setItem('local_notifications', JSON.stringify(existing));
     this.notificationsSubject.next(existing);
 
-    // Show standard browser notification if permission is granted
+    // Show browser notification if permission is granted (prefer active SW registration for Chrome reliability)
     if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification(title, {
-        body: body
-      });
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.ready
+          .then((reg) => reg.showNotification(title, { body, data }))
+          .catch(() => new Notification(title, { body }));
+      } else {
+        new Notification(title, { body });
+      }
     }
   }
 
   saveFcmTokenToBackend(token: string): Promise<any> {
     try {
-      const apiUrl = `${environment.apiBaseUrl}/api/Users/setFCM?fciid=${token}`;
+      const apiUrl = `${environment.apiBaseUrl}/api/Users/setFCM?fciid=${encodeURIComponent(token)}`;
 
       return new Promise((resolve, reject) => {
         this.apiGateway.post(

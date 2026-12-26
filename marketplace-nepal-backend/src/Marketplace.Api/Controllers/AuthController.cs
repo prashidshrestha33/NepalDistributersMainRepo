@@ -571,21 +571,20 @@ namespace Marketplace.Api.Controllers
                 { "#registrationLink#", registrationLink }
             };
 
-            string? htmlTemplate = await MailHelper.GetTemplateAsync(_staticValueRepo, "OPTTemplate", placeholders);
-            var html = $@"
-        <h3>orget Password</h3>
-        <p>Please click the button below to complete company registration.</p>
+            string? htmlTemplate = await MailHelper.GetTemplateAsync(_staticValueRepo, "ForgetPasswordTemplate", placeholders, "Forget Password");
+            var fallbackHtml = MailHelper.WrapEmail("Forget Password", $@"
+        <h3>Forget Password</h3>
+        <p>Please click the button below to reset your password.</p>
         <a href='{registrationLink}'
-           style='padding:10px 15px;background:#465fff;color:#fff;
-           text-decoration:none;border-radius:5px'>
-           Complete Registration
+           style='padding:10px 15px;background:#0D9488;color:#fff;
+           text-decoration:none;border-radius:8px;display:inline-block;'>
+           Reset Password
         </a>
-        <p>This link expires in 24 hours.</p>
-    ";
+        <p>This link expires in 24 hours.</p>");
             await _emailService.SendAsync(
               email,
               "Forget Password",
-              html
+              htmlTemplate ?? fallbackHtml
           );
 
             return Ok(new

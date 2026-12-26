@@ -67,6 +67,9 @@ export class AppComponent implements OnInit, OnDestroy {
     try {
       const claims = this.authService.getTokenClaims();
       if (!claims) return false;
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        return true;
+      }
       const noFmcClaim = claims.no_fmc === 'y';
       const tokenSet = localStorage.getItem('fcmToken_set');
       const currentAuthToken = this.authService.getToken() || '';

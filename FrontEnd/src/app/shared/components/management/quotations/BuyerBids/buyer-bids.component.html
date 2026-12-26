@@ -124,12 +124,15 @@
       <div class="bb-quotes-panel" *ngIf="expandedOrderId === order.orderId">
 
         <!-- Each Quote = one seller's submission -->
-        <div *ngFor="let quote of order.quotes; let qi = index" class="bb-quote-block">
+        <div *ngFor="let quote of order.quotes; let qi = index"
+          class="bb-quote-block"
+          [class.bb-quote-best]="isBestPriceQuote(order, quote)">
 
           <div class="bb-quote-header">
             <div class="bb-anon-label">
               🏭 Seller Bid #{{ qi + 1 }}
               <span class="bb-quote-num">{{ quote.quoteNumber }}</span>
+              <span *ngIf="isBestPriceQuote(order, quote)" class="bb-best-badge">Best Price</span>
             </div>
             <div class="bb-quote-actions">
               <div class="bb-quote-total">
@@ -160,10 +163,7 @@
                   <input type="checkbox" [(ngModel)]="item.selected" class="cursor-pointer w-4 h-4 accent-emerald-600">
                 </td>
                 <td>{{ item.productName }}</td>
-                <td class="right">
-                  <input type="number" [(ngModel)]="item.customQuantity" [disabled]="!item.selected" min="1"
-                    class="w-20 text-right border border-slate-300 rounded px-2 py-0.5 text-xs font-semibold bg-white">
-                </td>
+                <td class="right">{{ item.quotedQuantity }}</td>
                 <td class="right">Rs {{ item.unitRate | number:'1.2-2' }}</td>
                 <td class="right"><strong>Rs {{ ((item.selected ? (item.customQuantity || 0) : 0) * (item.unitRate || 0)) | number:'1.2-2' }}</strong></td>
               </tr>

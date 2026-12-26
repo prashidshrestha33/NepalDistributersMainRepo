@@ -27,6 +27,7 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
         Task<IEnumerable<FcmRecipientDto>> GetFcmRecipientsForOrderCategoriesAsync(long orderId);
         Task<long> InsertNotificationLogAsync(long userId, long? companyId, string type, string payload, string isRead);
         Task UpdateNotificationLogStatusAsync(long notificationId, string isRead);
+        Task ClearStaleFcmTokenAsync(string fcmToken);
         Task<long> CreateBuyerCustomRequestAsync(BuyerCustomRequestDto req);
         Task<IEnumerable<BuyerCustomRequestViewDto>> GetSellerCustomRequestsAsync(long sellerCompanyId);
         Task<bool> ApproveBuyerCustomRequestAsync(long requestId, long sellerCompanyId, decimal? deliveryCharge = null);

@@ -54,6 +54,7 @@ export class UserDropdownComponent implements OnInit {
     const { role, companyType } = this.authService.getUserRoleAndCompanyType();
     this.role = (role || '').toLowerCase();
     this.companyType = (companyType || '').toUpperCase();
+    this.fetchLatestCredits();
   }
 
   loadUserData() {
@@ -79,10 +80,13 @@ export class UserDropdownComponent implements OnInit {
       this.companyService.getCompanyById(this.catalogId).subscribe({
         next: (comp: any) => {
           const c = comp?.result || comp?.data || comp;
-          this.credits = c?.credits ?? 0;
+          this.credits = c?.credits ?? c?.Credits ?? 0;
         },
         error: (err) => {
           console.error("Failed to fetch latest credits", err);
+          if (this.credits === null) {
+            this.credits = 0;
+          }
         }
       });
     }

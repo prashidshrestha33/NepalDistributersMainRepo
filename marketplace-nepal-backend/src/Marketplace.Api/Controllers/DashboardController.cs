@@ -139,7 +139,7 @@ namespace Marketplace.Api.Controllers
                 catch { }
 
                 var monthlyRaw = (await _db.QueryAsync<(int Yr, int Mo, decimal Total)>(@"
-                    SELECT YEAR(created_at) AS Yr, MONTH(created_at) AS Mo, SUM(ISNULL(total_amount, 0)) AS Total
+                    SELECT YEAR(created_at) AS Yr, MONTH(created_at) AS Mo, SUM(ISNULL(grand_total_amount, 0)) AS Total
                     FROM dbo.confirmed_orders
                     WHERE created_at >= DATEADD(MONTH, -11, DATEFROMPARTS(YEAR(SYSUTCDATETIME()), MONTH(SYSUTCDATETIME()), 1))
                     GROUP BY YEAR(created_at), MONTH(created_at)")).ToList();
@@ -166,7 +166,7 @@ namespace Marketplace.Api.Controllers
                         ), 'Order Items') AS product,
                         ISNULL((SELECT COUNT(*) FROM dbo.order_items oi WHERE oi.order_id = o.id), 0) AS itemCount,
                         COALESCE(
-                            (SELECT TOP 1 co.total_amount FROM dbo.confirmed_orders co WHERE co.rfq_order_id = o.id ORDER BY co.id DESC),
+                            (SELECT TOP 1 co.grand_total_amount FROM dbo.confirmed_orders co WHERE co.rfq_order_id = o.id ORDER BY co.id DESC),
                             (SELECT TOP 1 q.total_amount FROM dbo.quotes q WHERE q.order_id = o.id ORDER BY q.id DESC),
                             0
                         ) AS amount
@@ -223,7 +223,7 @@ namespace Marketplace.Api.Controllers
             var cCounts = await _db.QueryFirstOrDefaultAsync<dynamic>(companyCountsSql, new { CompanyId = companyId });
 
             var cMonthlyRaw = (await _db.QueryAsync<(int Yr, int Mo, decimal Total)>(@"
-                SELECT YEAR(created_at) AS Yr, MONTH(created_at) AS Mo, SUM(ISNULL(total_amount, 0)) AS Total
+                SELECT YEAR(created_at) AS Yr, MONTH(created_at) AS Mo, SUM(ISNULL(grand_total_amount, 0)) AS Total
                 FROM dbo.confirmed_orders
                 WHERE (buyer_company_id = @CompanyId OR seller_company_id = @CompanyId)
                   AND created_at >= DATEADD(MONTH, -11, DATEFROMPARTS(YEAR(SYSUTCDATETIME()), MONTH(SYSUTCDATETIME()), 1))
@@ -251,7 +251,7 @@ namespace Marketplace.Api.Controllers
                     ), 'Order Items') AS product,
                     ISNULL((SELECT COUNT(*) FROM dbo.order_items oi WHERE oi.order_id = o.id), 0) AS itemCount,
                     COALESCE(
-                        (SELECT TOP 1 co.total_amount FROM dbo.confirmed_orders co WHERE co.rfq_order_id = o.id AND (co.buyer_company_id = @CompanyId OR co.seller_company_id = @CompanyId) ORDER BY co.id DESC),
+                        (SELECT TOP 1 co.grand_total_amount FROM dbo.confirmed_orders co WHERE co.rfq_order_id = o.id AND (co.buyer_company_id = @CompanyId OR co.seller_company_id = @CompanyId) ORDER BY co.id DESC),
                         (SELECT TOP 1 q.total_amount FROM dbo.quotes q WHERE q.order_id = o.id AND q.quoted_by = @CompanyId ORDER BY q.id DESC),
                         0
                     ) AS amount
@@ -273,7 +273,7 @@ namespace Marketplace.Api.Controllers
                 AssignedCategories AS (
                     SELECT c.id
                     FROM dbo.Product_Categories c
-                    INNER JOIN dbo.company_categories cc ON cc.category_id = c.id
+                    INNER JOIN dbo.companies_category_assigned cc ON cc.category_id = c.id
                     WHERE cc.company_id = @CompanyId
                     UNION ALL
                     SELECT child.id

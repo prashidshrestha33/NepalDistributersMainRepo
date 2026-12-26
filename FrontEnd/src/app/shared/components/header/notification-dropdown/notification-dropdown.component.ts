@@ -52,7 +52,9 @@ export class NotificationDropdownComponent implements OnInit, OnDestroy {
     this.notificationService.markAsRead(item.id);
     this.closeDropdown();
 
-    if (item.type === 'order' && item.orderId) {
+    if (item.type === 'order') {
+      this.router.navigate(['/management/buyers-requests']);
+    } else if (item.orderId) {
       this.router.navigate(['/management/orders/track', item.orderId]);
     } else {
       this.router.navigate(['/management/orders']);

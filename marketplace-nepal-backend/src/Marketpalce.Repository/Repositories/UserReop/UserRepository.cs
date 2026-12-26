@@ -423,12 +423,16 @@ WHERE
 
         public Task<int> SetFcmId(string FcmId, string userid)
         {
-            string updateSql = @"update [dbo].[users] 
-            set fmc_token=@FcmId
-            where 
-            id=@userid;";
+            string updateSql = @"
+            UPDATE [dbo].[users]
+            SET fmc_token = NULL
+            WHERE fmc_token = @FcmId AND id <> @userid;
 
-            return _db.ExecuteAsync(updateSql, new { @FcmId=FcmId, userid=userid });
+            UPDATE [dbo].[users]
+            SET fmc_token = @FcmId
+            WHERE id = @userid;";
+
+            return _db.ExecuteAsync(updateSql, new { @FcmId = FcmId, userid = userid });
         }
         public Task<string?> GetTokenByUserIdAsync(int userId)
         {

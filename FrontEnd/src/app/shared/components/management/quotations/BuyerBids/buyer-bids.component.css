@@ -195,6 +195,11 @@
   background: #ffffff;
 }
 
+.bb-quote-block.bb-quote-best {
+  border-color: #86efac;
+  background: #f0fdf4;
+}
+
 .bb-quote-header {
   display: flex;
   align-items: center;
@@ -204,6 +209,20 @@
   border-bottom: 1px solid #e2e8f0;
   flex-wrap: wrap;
   gap: 12px;
+}
+
+.bb-quote-block.bb-quote-best .bb-quote-header {
+  background: #dcfce7;
+  border-bottom-color: #bbf7d0;
+}
+
+.bb-best-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #15803d;
+  background: #bbf7d0;
+  padding: 2px 8px;
+  border-radius: 9999px;
 }
 
 .bb-anon-label {

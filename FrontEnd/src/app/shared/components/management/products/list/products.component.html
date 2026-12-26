@@ -48,6 +48,12 @@
           <span class="h-2 w-2 rounded-full bg-amber-500"></span>
           Waiting: <strong class="tabular-nums text-slate-900">{{ stats.waitingApprovalCount | number:'2.0-0' }}</strong>
         </button>
+        <button type="button" (click)="filterByApprovalPill('rejected')"
+          [ngClass]="approvalFilter === 'rejected' ? 'border-rose-500 bg-rose-50 ring-2 ring-rose-500/20' : 'border-slate-200 bg-white hover:border-rose-300'"
+          class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold text-slate-700 shadow-theme-xs transition-all cursor-pointer">
+          <span class="h-2 w-2 rounded-full bg-rose-500"></span>
+          Rejected: <strong class="tabular-nums text-slate-900">{{ stats.rejectedCount || 0 }}</strong>
+        </button>
         <button type="button" (click)="filterByApprovalPill('all')"
           [ngClass]="approvalFilter === 'all' ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500/20' : 'border-slate-200 bg-white hover:border-brand-300'"
           class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold text-slate-700 shadow-theme-xs transition-all cursor-pointer">
@@ -191,6 +197,24 @@
     <!-- VIEW 1: MODERN 4-COL PRODUCT CARD GRID -->
     <!-- ===================================== -->
     <div *ngIf="viewMode === 'grid'">
+      <div *ngIf="!loading && filteredProducts.length > 0 && canApproveProduct"
+        class="mb-3 flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-theme-xs">
+        <label class="inline-flex items-center gap-2.5 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+          <input type="checkbox" [checked]="allSelected" (change)="toggleSelectAll($event)"
+            class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer">
+          Select All on This Page
+        </label>
+        <div class="flex items-center gap-2" *ngIf="canBulkApprove">
+          <button type="button" (click)="bulkApprove()" class="saas-btn-soft h-8 px-3 text-xs">
+            Approve Selected
+          </button>
+          <button type="button" (click)="bulkReject()"
+            class="h-8 px-3 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold transition-all">
+            Reject Selected
+          </button>
+        </div>
+      </div>
+
       <div *ngIf="!loading && filteredProducts.length === 0" class="saas-card py-16 text-center">
         <p class="text-sm font-bold text-slate-700">No products found</p>
         <p class="text-xs text-slate-400 mt-1">Try changing filters or adding a new product.</p>
@@ -225,8 +249,8 @@
 
             <!-- Top-right Status Pill -->
             <span class="absolute top-2.5 right-2.5 shadow-sm"
-              [ngClass]="(product.status || '').toLowerCase() === 'approved' ? 'saas-badge-success' : 'saas-badge-warning'">
-              <span class="h-1.5 w-1.5 rounded-full" [ngClass]="(product.status || '').toLowerCase() === 'approved' ? 'bg-emerald-500' : 'bg-amber-500'"></span>
+              [ngClass]="isProductApproved(product) ? 'saas-badge-success' : isProductRejected(product) ? 'saas-badge-danger' : 'saas-badge-warning'">
+              <span class="h-1.5 w-1.5 rounded-full" [ngClass]="isProductApproved(product) ? 'bg-emerald-500' : isProductRejected(product) ? 'bg-rose-500' : 'bg-amber-500'"></span>
               {{ (product.status || 'Pending') | titlecase }}
             </span>
           </div>
@@ -258,9 +282,13 @@
                 <p class="text-[10px] text-slate-400">{{ product.createdAt | date:'MMM d, y' }}</p>
               </div>
               <div class="flex items-center gap-1 shrink-0">
-                <button *ngIf="canApproveProduct" (click)="approveProduct(product)" title="Approve"
+                <button *ngIf="canApproveProduct && !isProductApproved(product)" (click)="approveProduct(product)" title="Approve"
                   class="saas-icon-btn bg-emerald-50 text-emerald-600 hover:bg-emerald-100">
                   <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                </button>
+                <button *ngIf="canApproveProduct && !isProductRejected(product)" (click)="rejectProduct(product)" title="Reject"
+                  class="saas-icon-btn bg-rose-50 text-rose-600 hover:bg-rose-100">
+                  <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
                 <a [routerLink]="['/products/details', product.id]" title="View Details"
                   class="saas-icon-btn bg-slate-100 text-slate-600 hover:bg-brand-50 hover:text-brand-600">
@@ -347,14 +375,17 @@
                 <span class="text-[11px] text-slate-400">{{ product.createdAt | date:'MMM d, y' }}</span>
               </td>
               <td>
-                <span [ngClass]="(product.status || '').toLowerCase() === 'approved' ? 'saas-badge-success' : 'saas-badge-warning'">
+                <span [ngClass]="isProductApproved(product) ? 'saas-badge-success' : isProductRejected(product) ? 'saas-badge-danger' : 'saas-badge-warning'">
                   {{ (product.status || 'Pending') | titlecase }}
                 </span>
               </td>
               <td class="text-right">
                 <div class="inline-flex items-center gap-1">
-                  <button *ngIf="canApproveProduct" (click)="approveProduct(product)" class="saas-icon-btn hover:text-emerald-600" title="Approve">
+                  <button *ngIf="canApproveProduct && !isProductApproved(product)" (click)="approveProduct(product)" class="saas-icon-btn hover:text-emerald-600" title="Approve">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                  </button>
+                  <button *ngIf="canApproveProduct && !isProductRejected(product)" (click)="rejectProduct(product)" class="saas-icon-btn hover:text-rose-600" title="Reject">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                   </button>
                   <a [routerLink]="['/products/details', product.id]" class="saas-icon-btn hover:text-brand-600" title="View">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>

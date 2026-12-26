@@ -55,6 +55,7 @@ export class ProductDetailsComponent implements OnInit {
   images?: ProductImage[];
   
   currentUserCompanyName: string = 'System';
+  isAdmin: boolean = false;
   zoomStyle: any = {};
 
   constructor(
@@ -92,6 +93,8 @@ export class ProductDetailsComponent implements OnInit {
     if (claims && claims.company_Name) {
       this.currentUserCompanyName = claims.company_Name;
     }
+    const { companyType } = this.authService.getUserRoleAndCompanyType();
+    this.isAdmin = (companyType || '').toUpperCase() === 'ADMIN';
   }
 
   ngOnDestroy(): void {
@@ -280,7 +283,11 @@ export class ProductDetailsComponent implements OnInit {
 
     // Experienced developer: Use AuthService to get synced claims from token
     const claims = this.authService.getTokenClaims();
-    const email = claims?.email || '';
+    const email =
+      claims?.email ||
+      claims?.['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'] ||
+      claims?.sub ||
+      '';
 
     const payload = {
       id: this.product.id,

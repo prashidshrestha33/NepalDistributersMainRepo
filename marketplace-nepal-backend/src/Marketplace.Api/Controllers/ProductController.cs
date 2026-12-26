@@ -15,6 +15,8 @@ using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Marketplace.Api.Filters;
 using Marketplace.Api.Services.Order;
+using Marketplace.Api.Services.FcmNotificationService;
+using Marketpalce.Repository.Repositories.OrderRepo;
 
 namespace Marketplace.Api.Controllers
 {
@@ -26,12 +28,21 @@ namespace Marketplace.Api.Controllers
         private readonly IProductRepository repositorysitory;
         private readonly IDbConnection _db;
         private readonly IOrderService _orderService;
+        private readonly IFcmNotificationService _fcmService;
+        private readonly IOrderRepository _orderRepo;
         private ModuleToCommon moduleToCommon = new ModuleToCommon();
-        public ProductController(IProductRepository repo, IDbConnection db, IOrderService orderService)
+        public ProductController(
+            IProductRepository repo,
+            IDbConnection db,
+            IOrderService orderService,
+            IFcmNotificationService fcmService,
+            IOrderRepository orderRepo)
         {
             repositorysitory = repo;
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _orderService = orderService ?? throw new ArgumentNullException(nameof(orderService));
+            _fcmService = fcmService ?? throw new ArgumentNullException(nameof(fcmService));
+            _orderRepo = orderRepo ?? throw new ArgumentNullException(nameof(orderRepo));
         }
         [HttpPost("Review")]
         public async Task<IActionResult> AddReview([FromBody] ProductReview review)
@@ -114,8 +125,15 @@ namespace Marketplace.Api.Controllers
 
                 // Card 3: Pending
                 var pendingSql = $@"SELECT COUNT(*) FROM products prod {filter} 
+                                  AND UPPER(ISNULL(prod.status, '')) <> 'REJECTED'
                                   AND (UPPER(prod.status) = 'PENDING' OR prod.status IS NULL OR prod.approve_fg = '0')";
                 int waitingCount = await _db.ExecuteScalarAsync<int>(pendingSql, param);
+
+                // Card 4: Rejected (within 7 days)
+                var rejectedSql = $@"SELECT COUNT(*) FROM products prod {filter}
+                                   AND UPPER(ISNULL(prod.status, '')) = 'REJECTED'
+                                   AND COALESCE(prod.approve_ts, prod.updated_at, prod.created_at) >= DATEADD(day, -7, SYSUTCDATETIME())";
+                int rejectedCount = await _db.ExecuteScalarAsync<int>(rejectedSql, param);
 
                 // Sidebar Joins Filter
                 string joinFilter = "";
@@ -154,6 +172,7 @@ namespace Marketplace.Api.Controllers
                     globalCatalogCount = totalCount,
                     myProductsCount = approvedCount,
                     waitingApprovalCount = waitingCount,
+                    rejectedCount = rejectedCount,
                     topBrands = topBrands,
                     topManufacturers = topManufacturers
                 });
@@ -513,11 +532,11 @@ namespace Marketplace.Api.Controllers
     int id,
     [FromBody] ProductDecisionRequest request)
         {
-            var email =
-                request.Email
-                ?? User.FindFirstValue(ClaimTypes.Email)
-                ?? User.FindFirstValue("email")
-                ?? User.FindFirstValue("sub"); // Some tokens use sub for email/identity
+            var email = !string.IsNullOrWhiteSpace(request.Email)
+                ? request.Email
+                : (User.FindFirstValue(ClaimTypes.Email)
+                   ?? User.FindFirstValue("email")
+                   ?? User.FindFirstValue("sub")); // Some tokens use sub for email/identity
 
             if (string.IsNullOrEmpty(email))
                 return Unauthorized(new { error = "Administrator email is required" });
@@ -571,8 +590,6 @@ namespace Marketplace.Api.Controllers
                         request.Remarks ?? "Rejected",
                         tx
                     );
-
-                    // Removed InsertProductNoteAsync call - auditing now handled by RejectProductAsync via user_logs table
                 }
                 else
                 {
@@ -580,6 +597,56 @@ namespace Marketplace.Api.Controllers
                 }
 
                 tx.Commit();
+
+                if (request.Action == "Rejected")
+                {
+                    try
+                    {
+                        var targetCompanyId = product.CompanyId ?? companyId;
+                        var remarksText = string.IsNullOrWhiteSpace(request.Remarks) ? "Rejected by administrator" : request.Remarks.Trim();
+                        var recipients = (await _db.QueryAsync<(long UserId, long? CompanyId, string? FmcToken)>(
+                            @"SELECT id AS UserId, company_id AS CompanyId, fmc_token AS FmcToken
+                              FROM dbo.users
+                              WHERE company_id = @CompanyId
+                                AND (email = @CreatedBy OR UPPER(ISNULL(role, '')) = 'CADMIN')",
+                            new { CompanyId = targetCompanyId, CreatedBy = product.CreatedBy ?? string.Empty })).ToList();
+
+                        foreach (var r in recipients)
+                        {
+                            long notifId = await _orderRepo.InsertNotificationLogAsync(
+                                r.UserId,
+                                r.CompanyId,
+                                "product_rejected",
+                                $"Product \"{product.Name}\" was rejected. Reason: {remarksText}",
+                                "p");
+
+                            if (!string.IsNullOrWhiteSpace(r.FmcToken))
+                            {
+                                try
+                                {
+                                    await _fcmService.SendToUserAsync(
+                                        r.FmcToken,
+                                        "Product Rejected",
+                                        $"Your product \"{product.Name}\" was rejected. Reason: {remarksText}",
+                                        new Dictionary<string, string>
+                                        {
+                                            { "type", "product_rejected" },
+                                            { "productId", id.ToString() }
+                                        });
+                                    await _orderRepo.UpdateNotificationLogStatusAsync(notifId, "s");
+                                }
+                                catch
+                                {
+                                    await _orderRepo.UpdateNotificationLogStatusAsync(notifId, "e");
+                                }
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // Do not fail rejection if notification delivery fails
+                    }
+                }
 
                 // If product was approved, release any pending orders waiting on this product
                 // once all products in those orders are approved

@@ -235,7 +235,7 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                     INNER JOIN dbo.order_items oi   ON oi.order_id = o.id
                     INNER JOIN dbo.products p       ON p.id = oi.product_id
                     INNER JOIN AssignedCategories ac ON ac.id = p.category_id
-                    WHERE o.status NOT IN ('cancelled', 'delivered')
+                    WHERE o.status NOT IN ('cancelled', 'delivered', 'completed')
                       AND o.buyer_company_id <> @SellerCompanyId
                       AND (p.approve_fg = 1 OR LOWER(ISNULL(p.status, '')) = 'approved')
                       AND (
@@ -258,6 +258,7 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                           WHERE q.order_id = o.id
                             AND q.quoted_by = @SellerCompanyId
                             AND qi.product_id = oi.product_id
+                            AND LOWER(ISNULL(q.status, 'pending')) NOT IN ('approved', 'rejected')
                       )
                 )
                 SELECT
@@ -334,11 +335,41 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
             var dashboard = new BuyerQuotationDashboardDto();
 
             // Grabs ResultSet 1 (Anonymous 24HR Inbox sorted by Best Price)
-            dashboard.Inbox = (await multi.ReadAsync<SentQuotationDto>()).ToList();
+            var inbox = (await multi.ReadAsync<SentQuotationDto>()).ToList();
 
             // Grabs ResultSet 2 (History)
             dashboard.History = (await multi.ReadAsync<SentQuotationDto>()).ToList();
 
+            // Exclude products/orders that already have an approved bid/item
+            var approvedPairs = (await _db.QueryAsync<(long OrderId, long ProductId)>(
+                @"SELECT DISTINCT
+                    CAST(co.rfq_order_id AS BIGINT) AS OrderId,
+                    CAST(coi.product_id AS BIGINT) AS ProductId
+                  FROM dbo.confirmed_orders co
+                  INNER JOIN dbo.confirmed_order_items coi ON co.id = coi.confirmed_order_id
+                  WHERE co.buyer_company_id = @BuyerCompanyId
+                    AND co.rfq_order_id IS NOT NULL
+                    AND coi.product_id IS NOT NULL",
+                new { BuyerCompanyId = buyerCompanyId })).ToHashSet();
+
+            foreach (var h in dashboard.History)
+            {
+                if (string.Equals(h.QuoteStatus, "approved", StringComparison.OrdinalIgnoreCase)
+                    && h.OrderId.HasValue && h.ProductId.HasValue)
+                {
+                    approvedPairs.Add((h.OrderId.Value, h.ProductId.Value));
+                }
+            }
+
+            if (approvedPairs.Count > 0)
+            {
+                inbox = inbox
+                    .Where(row => !(row.OrderId.HasValue && row.ProductId.HasValue
+                        && approvedPairs.Contains((row.OrderId.Value, row.ProductId.Value))))
+                    .ToList();
+            }
+
+            dashboard.Inbox = inbox;
             return dashboard;
         }
         public async Task<dynamic> ApproveQuoteAsync(long quoteId, long buyerCompanyId)
@@ -562,6 +593,14 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                 WHERE id = @NotificationId";
             
             await _db.ExecuteAsync(sql, new { NotificationId = notificationId, IsRead = isRead });
+        }
+
+        public async Task ClearStaleFcmTokenAsync(string fcmToken)
+        {
+            if (string.IsNullOrWhiteSpace(fcmToken)) return;
+            await _db.ExecuteAsync(
+                "UPDATE dbo.users SET fmc_token = NULL WHERE fmc_token = @Token",
+                new { Token = fcmToken });
         }
 
         private async Task EnsureCustomRequestsTablesAsync()
