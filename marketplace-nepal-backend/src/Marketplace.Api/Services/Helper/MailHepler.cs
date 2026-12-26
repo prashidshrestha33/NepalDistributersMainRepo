@@ -117,5 +117,25 @@ namespace Marketplace.Api.Services.Helper
 
             return template;
         }
+
+        public static async Task<string> RenderEmailAsync(
+            IStaticValueRepository repo,
+            string templateKey,
+            string title,
+            string fallbackBodyHtml,
+            Dictionary<string, string>? placeholders = null)
+        {
+            var dict = placeholders ?? new Dictionary<string, string>();
+            var html = await GetTemplateAsync(repo, templateKey, dict, title);
+            if (!string.IsNullOrWhiteSpace(html)) return html;
+
+            var renderedFallback = fallbackBodyHtml;
+            foreach (var kv in dict)
+            {
+                renderedFallback = renderedFallback.Replace(kv.Key, kv.Value ?? string.Empty);
+            }
+            renderedFallback = renderedFallback.Replace("#CNAME#", "Nepal Distributors");
+            return WrapEmail(title, renderedFallback);
+        }
     }
 }

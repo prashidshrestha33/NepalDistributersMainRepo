@@ -3,7 +3,7 @@
 <Project>
   <PropertyGroup>
     <_PublishTargetUrl>C:\git\newprojects\NepalDistributersMainRepo\marketplace-nepal-backend\src\Marketplace.Api\bin\Release\net8.0\publish\</_PublishTargetUrl>
-    <History>True|2026-12-26T13:28:24.7541939Z||;True|2026-12-26T15:36:34.8087996+05:45||;</History>
+    <History>True|2026-12-26T14:35:30.8869651Z||;True|2026-12-26T20:02:51.9795310+05:45||;True|2026-12-26T19:58:34.4234656+05:45||;True|2026-12-26T19:13:24.7541939+05:45||;True|2026-12-26T15:36:34.8087996+05:45||;</History>
     <LastFailureDetails />
   </PropertyGroup>
 </Project>

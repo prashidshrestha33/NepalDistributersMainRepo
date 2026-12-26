@@ -1,11 +1,15 @@
 using Dapper;
 using Marketpalce.Repository.Repositories.OrderRepo;
+using Marketpalce.Repository.Repositories.StaticValueReop;
 using Marketplace.Api.Models;
+using Marketplace.Api.Services.EmailService;
+using Marketplace.Api.Services.FcmNotificationService;
+using Marketplace.Api.Services.Helper;
 using Marketplace.Model.Models;
 using System.Collections.Generic;
 using System.Data;
+using System.Linq;
 using System.Threading.Tasks;
-using Marketplace.Api.Services.FcmNotificationService;
 namespace Marketplace.Api.Services.Order
 {
     public interface IOrderService
@@ -38,11 +42,22 @@ namespace Marketplace.Api.Services.Order
     {
         private readonly IOrderRepository _repository;
         private readonly IFcmNotificationService _fcmService;
+        private readonly IEmailService _emailService;
+        private readonly IStaticValueRepository _staticValueRepo;
+        private readonly IDbConnection _db;
 
-        public OrderService(IOrderRepository repository, IFcmNotificationService fcmService)
+        public OrderService(
+            IOrderRepository repository,
+            IFcmNotificationService fcmService,
+            IEmailService emailService,
+            IStaticValueRepository staticValueRepo,
+            IDbConnection db)
         {
             _repository = repository;
             _fcmService = fcmService;
+            _emailService = emailService;
+            _staticValueRepo = staticValueRepo;
+            _db = db;
         }
 
         public async Task<IEnumerable<OrderModel>> GetAllOrdersAsync(long? buyerId = null, long? sellerId = null, string? status = null)
@@ -81,53 +96,67 @@ namespace Marketplace.Api.Services.Order
                 
                 foreach (var recipient in recipients)
                 {
-                    long notificationId = 0;
-                    try
+                    if (!string.IsNullOrWhiteSpace(recipient.FmcToken))
                     {
-                        // 1. Insert notification with pending status 'p'
-                        notificationId = await _repository.InsertNotificationLogAsync(
-                            recipient.UserId,
-                            recipient.CompanyId,
-                            "pn",
-                            recipient.FmcToken,
-                            "p"
-                        );
+                        long notificationId = 0;
+                        try
+                        {
+                            // 1. Insert notification with pending status 'p'
+                            notificationId = await _repository.InsertNotificationLogAsync(
+                                recipient.UserId,
+                                recipient.CompanyId,
+                                "pn",
+                                recipient.FmcToken,
+                                "p"
+                            );
 
-                        // 2. Send FCM notification
-                        await _fcmService.SendOrderNotificationAsync(
-                            recipient.FmcToken, 
-                            orderId.ToString(), 
-                            orderIdentifier
-                        );
+                            // 2. Send FCM notification
+                            await _fcmService.SendOrderNotificationAsync(
+                                recipient.FmcToken,
+                                orderId.ToString(),
+                                orderIdentifier
+                            );
 
-                        // 3. Update status to sent 's'
-                        await _repository.UpdateNotificationLogStatusAsync(notificationId, "s");
+                            // 3. Update status to sent 's'
+                            await _repository.UpdateNotificationLogStatusAsync(notificationId, "s");
+                        }
+                        catch (System.Exception ex)
+                        {
+                            if (notificationId > 0)
+                            {
+                                try { await _repository.UpdateNotificationLogStatusAsync(notificationId, "e"); } catch { }
+                            }
+                            if (ex is FirebaseAdmin.Messaging.FirebaseMessagingException fcmEx &&
+                                (fcmEx.MessagingErrorCode == FirebaseAdmin.Messaging.MessagingErrorCode.Unregistered ||
+                                 fcmEx.MessagingErrorCode == FirebaseAdmin.Messaging.MessagingErrorCode.InvalidArgument ||
+                                 fcmEx.MessagingErrorCode == FirebaseAdmin.Messaging.MessagingErrorCode.ThirdPartyAuthError ||
+                                 ex.Message.Contains("third party webpush service", System.StringComparison.OrdinalIgnoreCase)))
+                            {
+                                try { await _repository.ClearStaleFcmTokenAsync(recipient.FmcToken); } catch { }
+                            }
+                            System.Console.WriteLine($"Error sending push notification to token {recipient.FmcToken}: {ex.Message}");
+                        }
                     }
-                    catch (System.Exception ex)
+
+                    if (!string.IsNullOrWhiteSpace(recipient.Email))
                     {
-                        // 4. Update status to error 'e' if the log row was created
-                        if (notificationId > 0)
+                        try
                         {
-                            try
-                            {
-                                await _repository.UpdateNotificationLogStatusAsync(notificationId, "e");
-                            }
-                            catch { }
+                            var html = await MailHelper.RenderEmailAsync(
+                                _staticValueRepo,
+                                "NewOrderEmailTemplate",
+                                "New Order Received",
+                                @"<h3 style=""margin-top:0;color:#0f172a;"">New Order Placed</h3>
+                                  <p>Order <strong>##OrderNumber#</strong> has been placed for products in your assigned category.</p>
+                                  <p>Please sign in to submit your quotation.</p>",
+                                new Dictionary<string, string>
+                                {
+                                    { "#OrderNumber#", orderIdentifier },
+                                    { "#OrderId#", orderId.ToString() }
+                                });
+                            await _emailService.SendAsync(recipient.Email, $"New Order #{orderIdentifier}", html);
                         }
-                        if (ex is FirebaseAdmin.Messaging.FirebaseMessagingException fcmEx &&
-                            (fcmEx.MessagingErrorCode == FirebaseAdmin.Messaging.MessagingErrorCode.Unregistered ||
-                             fcmEx.MessagingErrorCode == FirebaseAdmin.Messaging.MessagingErrorCode.InvalidArgument ||
-                             fcmEx.MessagingErrorCode == FirebaseAdmin.Messaging.MessagingErrorCode.ThirdPartyAuthError ||
-                             ex.Message.Contains("third party webpush service", System.StringComparison.OrdinalIgnoreCase)))
-                        {
-                            try
-                            {
-                                await _repository.ClearStaleFcmTokenAsync(recipient.FmcToken);
-                            }
-                            catch { }
-                        }
-                        // Log or ignore individual token notification errors so creation doesn't fail
-                        System.Console.WriteLine($"Error sending push notification to token {recipient.FmcToken}: {ex.Message}");
+                        catch { }
                     }
                 }
             }
@@ -157,7 +186,74 @@ namespace Marketplace.Api.Services.Order
         }
         public async Task<bool> SubmitBulkQuoteAsync(SubmitBulkQuoteRequest req)
         {
-            return await _repository.SubmitBulkQuoteAsync(req);
+            var result = await _repository.SubmitBulkQuoteAsync(req);
+            if (result && req.Items != null && req.Items.Any())
+            {
+                try
+                {
+                    var orderIds = req.Items.Select(i => i.OrderId).Distinct().ToList();
+                    var buyers = (await _db.QueryAsync<(long OrderId, string OrderNumber, long UserId, long CompanyId, string? Email, string? FmcToken)>(@"
+                        SELECT DISTINCT o.id AS OrderId, ISNULL(o.order_number, CONCAT('ORD-', o.id)) AS OrderNumber,
+                               u.id AS UserId, u.company_id AS CompanyId, u.email AS Email, u.fmc_token AS FmcToken
+                        FROM dbo.orders o
+                        INNER JOIN dbo.users u ON u.company_id = o.buyer_company_id
+                        WHERE o.id IN @OrderIds", new { OrderIds = orderIds })).ToList();
+
+                    foreach (var b in buyers)
+                    {
+                        var placeholders = new Dictionary<string, string>
+                        {
+                            { "#OrderNumber#", b.OrderNumber },
+                            { "#OrderId#", b.OrderId.ToString() }
+                        };
+                        if (!string.IsNullOrWhiteSpace(b.FmcToken))
+                        {
+                            long notifId = 0;
+                            try
+                            {
+                                notifId = await _repository.InsertNotificationLogAsync(
+                                    b.UserId, b.CompanyId, "bid_received", b.FmcToken, "p");
+                                await _fcmService.SendTemplateNotificationAsync(
+                                    b.FmcToken,
+                                    "PushBidReceivedTemplate",
+                                    "New Bid Received",
+                                    $"You received a new seller bid for Order #{b.OrderNumber}.",
+                                    placeholders,
+                                    new Dictionary<string, string>
+                                    {
+                                        { "type", "bid_received" },
+                                        { "orderId", b.OrderId.ToString() },
+                                        { "orderNumber", b.OrderNumber },
+                                        { "url", "/management/BuyerBids" }
+                                    });
+                                await _repository.UpdateNotificationLogStatusAsync(notifId, "s");
+                            }
+                            catch
+                            {
+                                if (notifId > 0) try { await _repository.UpdateNotificationLogStatusAsync(notifId, "e"); } catch { }
+                            }
+                        }
+                        if (!string.IsNullOrWhiteSpace(b.Email))
+                        {
+                            try
+                            {
+                                var html = await MailHelper.RenderEmailAsync(
+                                    _staticValueRepo,
+                                    "BidReceivedEmailTemplate",
+                                    "New Bid Received",
+                                    @"<h3 style=""margin-top:0;color:#0f172a;"">New Seller Bid Received</h3>
+                                      <p>A seller has submitted a bid for your Order <strong>##OrderNumber#</strong>.</p>
+                                      <p>Sign in to compare bids and accept the best offer.</p>",
+                                    placeholders);
+                                await _emailService.SendAsync(b.Email, $"New Bid for Order #{b.OrderNumber}", html);
+                            }
+                            catch { }
+                        }
+                    }
+                }
+                catch { }
+            }
+            return result;
         }
         public async Task<IEnumerable<SentQuotationDto>> GetSentQuotationsAsync(long sellerCompanyId)
         {
@@ -204,6 +300,75 @@ namespace Marketplace.Api.Services.Order
                 {
                     System.Console.WriteLine($"Error sending notifications during manual release: {ex.Message}");
                 }
+            }
+
+            if (success)
+            {
+                try
+                {
+                    var targets = (await _db.QueryAsync<(string OrderNumber, long UserId, long CompanyId, string? Email, string? FmcToken)>(@"
+                        SELECT DISTINCT
+                            COALESCE(co.purchase_order_number, o.order_number, CONCAT('ORD-', @OrderId)) AS OrderNumber,
+                            u.id AS UserId, u.company_id AS CompanyId, u.email AS Email, u.fmc_token AS FmcToken
+                        FROM dbo.users u
+                        LEFT JOIN dbo.confirmed_orders co ON (co.id = @OrderId OR co.rfq_order_id = @OrderId)
+                        LEFT JOIN dbo.orders o ON o.id = COALESCE(co.rfq_order_id, @OrderId)
+                        WHERE u.company_id IN (co.buyer_company_id, co.seller_company_id, o.buyer_company_id)",
+                        new { OrderId = orderId })).ToList();
+
+                    foreach (var t in targets)
+                    {
+                        var placeholders = new Dictionary<string, string>
+                        {
+                            { "#OrderNumber#", t.OrderNumber },
+                            { "#OrderId#", orderId.ToString() },
+                            { "#Status#", status }
+                        };
+                        if (!string.IsNullOrWhiteSpace(t.FmcToken))
+                        {
+                            long notifId = 0;
+                            try
+                            {
+                                notifId = await _repository.InsertNotificationLogAsync(
+                                    t.UserId, t.CompanyId, "order_track", t.FmcToken, "p");
+                                await _fcmService.SendTemplateNotificationAsync(
+                                    t.FmcToken,
+                                    "PushOrderTrackTemplate",
+                                    "Order Status Updated",
+                                    $"Order #{t.OrderNumber} status updated to {status}.",
+                                    placeholders,
+                                    new Dictionary<string, string>
+                                    {
+                                        { "type", "order_track" },
+                                        { "orderId", orderId.ToString() },
+                                        { "orderNumber", t.OrderNumber },
+                                        { "url", $"/management/orders/track/{orderId}" }
+                                    });
+                                await _repository.UpdateNotificationLogStatusAsync(notifId, "s");
+                            }
+                            catch
+                            {
+                                if (notifId > 0) try { await _repository.UpdateNotificationLogStatusAsync(notifId, "e"); } catch { }
+                            }
+                        }
+                        if (!string.IsNullOrWhiteSpace(t.Email))
+                        {
+                            try
+                            {
+                                var html = await MailHelper.RenderEmailAsync(
+                                    _staticValueRepo,
+                                    "OrderTrackEmailTemplate",
+                                    "Order Status Updated",
+                                    @"<h3 style=""margin-top:0;color:#0f172a;"">Order Status Update</h3>
+                                      <p>Your Order <strong>##OrderNumber#</strong> status has been updated to <strong>#Status#</strong>.</p>",
+                                    placeholders);
+                                await _emailService.SendAsync(t.Email, $"Order #{t.OrderNumber} - {status}", html);
+                            }
+                            catch { }
+                        }
+                    }
+                }
+                catch { }
             }
 
             return success;

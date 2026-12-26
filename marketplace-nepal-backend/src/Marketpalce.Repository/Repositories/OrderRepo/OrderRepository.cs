@@ -548,7 +548,7 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                     FROM dbo.Product_Categories parent
                     INNER JOIN OrderCategoryAncestors oca ON parent.id = oca.parent_id
                 )
-                SELECT DISTINCT u.id AS UserId, u.company_id AS CompanyId, u.fmc_token AS FmcToken
+                SELECT DISTINCT u.id AS UserId, u.company_id AS CompanyId, u.email AS Email, u.fmc_token AS FmcToken
                 FROM dbo.users u
                 INNER JOIN dbo.companies sc ON sc.id = u.company_id
                 CROSS JOIN OrderMeta om
@@ -556,8 +556,7 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                 JOIN OrderCategoryAncestors oca ON a.category_id = oca.id
                 WHERE u.company_id <> om.buyer_company_id
                   AND a.push_notificaion = 'y'
-                  AND u.fmc_token IS NOT NULL 
-                  AND u.fmc_token <> ''
+                  AND ((u.fmc_token IS NOT NULL AND u.fmc_token <> '') OR (u.email IS NOT NULL AND u.email <> ''))
                   AND (
                       (UPPER(LTRIM(RTRIM(ISNULL(sc.order_flow_mode, 'H')))) = 'H' AND (
                           (LOWER(LTRIM(RTRIM(ISNULL(sc.company_type, '')))) = 'wholesaler' AND om.buyer_type = 'retailer')

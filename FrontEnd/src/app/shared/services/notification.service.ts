@@ -12,6 +12,7 @@ export interface ReceivedNotification {
   type: string;
   orderId?: string;
   orderNumber?: string;
+  url?: string;
   read: boolean;
   createdAt: string;
 }
@@ -116,6 +117,7 @@ export class NotificationService {
       type: data.type || 'system',
       orderId: data.orderId,
       orderNumber: data.orderNumber,
+      url: data.url,
       read: false,
       createdAt: new Date().toISOString()
     };

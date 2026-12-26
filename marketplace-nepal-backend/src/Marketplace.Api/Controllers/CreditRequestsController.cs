@@ -1,7 +1,9 @@
 using Dapper;
+using Marketpalce.Repository.Repositories.OrderRepo;
 using Marketpalce.Repository.Repositories.StaticValueReop;
 using Marketplace.Api.Filters;
 using Marketplace.Api.Services.EmailService;
+using Marketplace.Api.Services.FcmNotificationService;
 using Marketplace.Api.Services.Helper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -23,12 +25,21 @@ namespace Marketplace.Api.Controllers
         private readonly IDbConnection _db;
         private readonly IEmailService _emailService;
         private readonly IStaticValueRepository _staticValueRepo;
+        private readonly IFcmNotificationService _fcmService;
+        private readonly IOrderRepository _orderRepo;
 
-        public CreditRequestsController(IDbConnection db, IEmailService emailService, IStaticValueRepository staticValueRepo)
+        public CreditRequestsController(
+            IDbConnection db,
+            IEmailService emailService,
+            IStaticValueRepository staticValueRepo,
+            IFcmNotificationService fcmService,
+            IOrderRepository orderRepo)
         {
             _db = db;
             _emailService = emailService;
             _staticValueRepo = staticValueRepo;
+            _fcmService = fcmService;
+            _orderRepo = orderRepo;
         }
 
         private async Task EnsureCreditTablesAsync()
@@ -193,6 +204,73 @@ namespace Marketplace.Api.Controllers
                     new { ImageId = imageId, RequestId = requestId });
             }
 
+            // Notify Admin users (Push + Email) about new credit request
+            try
+            {
+                var companyName = await _db.ExecuteScalarAsync<string?>(
+                    "SELECT TOP 1 name FROM dbo.companies WHERE id = @CompanyId",
+                    new { CompanyId = companyId }) ?? $"Company #{companyId}";
+
+                var admins = (await _db.QueryAsync<(long UserId, long? CompanyId, string? Email, string? FmcToken)>(@"
+                    SELECT DISTINCT u.id AS UserId, u.company_id AS CompanyId, u.email AS Email, u.fmc_token AS FmcToken
+                    FROM dbo.users u
+                    INNER JOIN dbo.companies c ON c.id = u.company_id
+                    WHERE UPPER(ISNULL(c.company_type, '')) = 'ADMIN'")).ToList();
+
+                var placeholders = new Dictionary<string, string>
+                {
+                    { "#CompanyName#", companyName },
+                    { "#Quantity#", quantity.ToString() },
+                    { "#RequestId#", requestId.ToString() }
+                };
+
+                foreach (var admin in admins)
+                {
+                    if (!string.IsNullOrWhiteSpace(admin.FmcToken))
+                    {
+                        long notifId = 0;
+                        try
+                        {
+                            notifId = await _orderRepo.InsertNotificationLogAsync(
+                                admin.UserId, admin.CompanyId, "credit_request", admin.FmcToken, "p");
+                            await _fcmService.SendTemplateNotificationAsync(
+                                admin.FmcToken,
+                                "PushCreditRequestSentTemplate",
+                                "New Credit Request",
+                                $"{companyName} requested {quantity} credits (Request #{requestId}).",
+                                placeholders,
+                                new Dictionary<string, string>
+                                {
+                                    { "type", "credit_request" },
+                                    { "requestId", requestId.ToString() },
+                                    { "url", "/management/credit-requests" }
+                                });
+                            await _orderRepo.UpdateNotificationLogStatusAsync(notifId, "s");
+                        }
+                        catch
+                        {
+                            if (notifId > 0) try { await _orderRepo.UpdateNotificationLogStatusAsync(notifId, "e"); } catch { }
+                        }
+                    }
+                    if (!string.IsNullOrWhiteSpace(admin.Email))
+                    {
+                        try
+                        {
+                            var html = await MailHelper.RenderEmailAsync(
+                                _staticValueRepo,
+                                "CreditRequestSentEmailTemplate",
+                                "New Credit Request",
+                                @"<h3 style=""margin-top:0;color:#0f172a;"">New Credit Request Received</h3>
+                                  <p><strong>#CompanyName#</strong> submitted Credit Request <strong>##RequestId#</strong> for <strong>#Quantity#</strong> credits.</p>",
+                                placeholders);
+                            await _emailService.SendAsync(admin.Email, $"New Credit Request #{requestId} - {companyName}", html);
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+
             return Ok(new { success = true, requestId, message = "Credit request submitted successfully." });
         }
 
@@ -300,6 +378,70 @@ namespace Marketplace.Api.Controllers
             await _db.ExecuteAsync(
                 "UPDATE dbo.companies SET credits = ISNULL(credits, 0) + @Qty, updated_at = SYSUTCDATETIME() WHERE id = @CompanyId;",
                 new { Qty = finalQty, CompanyId = companyId });
+
+            // Notify requesting company (Push + Email) that credits were added
+            try
+            {
+                var recipients = (await _db.QueryAsync<(long UserId, long? CompanyId, string? Email, string? FmcToken)>(@"
+                    SELECT DISTINCT u.id AS UserId, u.company_id AS CompanyId, u.email AS Email, u.fmc_token AS FmcToken
+                    FROM dbo.users u
+                    INNER JOIN dbo.credit_request cr ON cr.request_id = @RequestId
+                    WHERE u.company_id = @CompanyId
+                      AND (u.id = cr.user_id OR UPPER(ISNULL(u.role, '')) = 'CADMIN')",
+                    new { RequestId = requestId, CompanyId = companyId })).ToList();
+
+                var placeholders = new Dictionary<string, string>
+                {
+                    { "#Quantity#", finalQty.ToString() },
+                    { "#RequestId#", requestId.ToString() }
+                };
+
+                foreach (var r in recipients)
+                {
+                    if (!string.IsNullOrWhiteSpace(r.FmcToken))
+                    {
+                        long notifId = 0;
+                        try
+                        {
+                            notifId = await _orderRepo.InsertNotificationLogAsync(
+                                r.UserId, r.CompanyId, "credit_added", r.FmcToken, "p");
+                            await _fcmService.SendTemplateNotificationAsync(
+                                r.FmcToken,
+                                "PushCreditAddedTemplate",
+                                "Credits Added",
+                                $"{finalQty} credits have been added to your account (Request #{requestId}).",
+                                placeholders,
+                                new Dictionary<string, string>
+                                {
+                                    { "type", "credit_added" },
+                                    { "requestId", requestId.ToString() },
+                                    { "url", "/management/orders" }
+                                });
+                            await _orderRepo.UpdateNotificationLogStatusAsync(notifId, "s");
+                        }
+                        catch
+                        {
+                            if (notifId > 0) try { await _orderRepo.UpdateNotificationLogStatusAsync(notifId, "e"); } catch { }
+                        }
+                    }
+                    if (!string.IsNullOrWhiteSpace(r.Email))
+                    {
+                        try
+                        {
+                            var html = await MailHelper.RenderEmailAsync(
+                                _staticValueRepo,
+                                "CreditAddedEmailTemplate",
+                                "Credits Added to Your Account",
+                                @"<h3 style=""margin-top:0;color:#0f172a;"">Credits Approved!</h3>
+                                  <p>Your Credit Request <strong>##RequestId#</strong> has been approved and <strong>#Quantity#</strong> credits have been added to your company account.</p>",
+                                placeholders);
+                            await _emailService.SendAsync(r.Email, $"Credits Added ({finalQty}) - Request #{requestId}", html);
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
 
             return Ok(new { success = true, message = $"Approved {finalQty} credits for company." });
         }

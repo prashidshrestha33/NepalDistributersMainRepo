@@ -190,7 +190,7 @@ namespace Marketpalce.Repository.Repositories.ProductRepo
                     p.Status, p.Is_Featured AS IsFeatured, p.Seo_Title AS SeoTitle,
                     p.Seo_Description AS SeoDescription, p.Attributes, p.Created_By AS CreatedBy,
                     p.Unit,
-                    p.Created_At AS CreatedAt, p.Updated_At AS UpdatedAt, p.Approve_Ts AS ApproveTs, p.ActiveFlag,
+                    p.Created_At AS CreatedAt, CAST(p.Updated_At AS datetime) AS UpdatedAt, CAST(p.Approve_Ts AS datetime) AS ApproveTs, p.ActiveFlag,
                     c.name AS CompanyName, u.full_name AS CreatedByName,
                     pi.Id, pi.ProductId, pi.ImageName, pi.IsDefault, pi.CreatedAt
                 FROM Products p

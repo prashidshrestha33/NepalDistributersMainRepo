@@ -52,12 +52,43 @@ export class NotificationDropdownComponent implements OnInit, OnDestroy {
     this.notificationService.markAsRead(item.id);
     this.closeDropdown();
 
-    if (item.type === 'order') {
-      this.router.navigate(['/management/buyers-requests']);
-    } else if (item.orderId) {
-      this.router.navigate(['/management/orders/track', item.orderId]);
-    } else {
-      this.router.navigate(['/management/orders']);
+    if (item.url) {
+      this.router.navigateByUrl(item.url);
+      return;
+    }
+
+    switch (item.type) {
+      case 'order':
+        this.router.navigate(['/management/buyers-requests']);
+        break;
+      case 'product_added':
+      case 'product_approved':
+      case 'product_rejected':
+        this.router.navigate(['/management/products']);
+        break;
+      case 'bid_received':
+        this.router.navigate(['/management/BuyerBids']);
+        break;
+      case 'order_track':
+        if (item.orderId) {
+          this.router.navigate(['/management/orders/track', item.orderId]);
+        } else {
+          this.router.navigate(['/management/orders']);
+        }
+        break;
+      case 'credit_request':
+        this.router.navigate(['/management/credit-requests']);
+        break;
+      case 'credit_added':
+        this.router.navigate(['/management/orders']);
+        break;
+      default:
+        if (item.orderId) {
+          this.router.navigate(['/management/orders/track', item.orderId]);
+        } else {
+          this.router.navigate(['/management/orders']);
+        }
+        break;
     }
   }
 

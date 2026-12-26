@@ -52,6 +52,7 @@ namespace Marketplace.Model.Models
     {
         public long UserId { get; set; }
         public long? CompanyId { get; set; }
-        public string FmcToken { get; set; }
+        public string? Email { get; set; }
+        public string? FmcToken { get; set; }
     }
 }

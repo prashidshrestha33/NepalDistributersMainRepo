@@ -51,27 +51,45 @@ namespace Marketplace.Api.Services.FcmNotificationService
             );
         }
 
+        public async Task<string> SendTemplateNotificationAsync(
+            string fcmToken,
+            string templateKey,
+            string defaultTitle,
+            string defaultBody,
+            Dictionary<string, string> placeholders,
+            Dictionary<string, string>? data = null)
+        {
+            string title = defaultTitle;
+            string body = defaultBody;
+
+            try
+            {
+                var tpl = await _staticValueRepo.GetSingleAsync(new StaticValueFilter { key = templateKey });
+                if (tpl != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(tpl.StaticDesc)) title = tpl.StaticDesc;
+                    if (!string.IsNullOrWhiteSpace(tpl.StaticData)) body = tpl.StaticData;
+                }
+            }
+            catch { }
+
+            if (placeholders != null)
+            {
+                foreach (var kv in placeholders)
+                {
+                    title = title.Replace(kv.Key, kv.Value ?? string.Empty);
+                    body = body.Replace(kv.Key, kv.Value ?? string.Empty);
+                }
+            }
+
+            return await SendToUserAsync(fcmToken, title, body, data);
+        }
+
         public async Task<string> SendOrderNotificationAsync(
             string fcmToken,
             string orderId,
             string orderNumber)
         {
-            string title = "New Order";
-            string body = $"Order #{orderNumber} has been placed for products in your category.";
-
-            try
-            {
-                var tpl = await _staticValueRepo.GetSingleAsync(new StaticValueFilter { key = "PushNewOrderTemplate" });
-                if (tpl != null)
-                {
-                    if (!string.IsNullOrWhiteSpace(tpl.StaticDesc))
-                        title = tpl.StaticDesc.Replace("#OrderNumber#", orderNumber).Replace("#OrderId#", orderId);
-                    if (!string.IsNullOrWhiteSpace(tpl.StaticData))
-                        body = tpl.StaticData.Replace("#OrderNumber#", orderNumber).Replace("#OrderId#", orderId);
-                }
-            }
-            catch { }
-
             var data = new Dictionary<string, string>
             {
                 { "type", "order" },
@@ -80,12 +98,17 @@ namespace Marketplace.Api.Services.FcmNotificationService
                 { "url", "/management/buyers-requests" }
             };
 
-            return await SendToUserAsync(
+            return await SendTemplateNotificationAsync(
                 fcmToken,
-                title,
-                body,
-                data
-            );
+                "PushNewOrderTemplate",
+                "New Order",
+                $"Order #{orderNumber} has been placed for products in your category.",
+                new Dictionary<string, string>
+                {
+                    { "#OrderNumber#", orderNumber },
+                    { "#OrderId#", orderId }
+                },
+                data);
         }
     }
 

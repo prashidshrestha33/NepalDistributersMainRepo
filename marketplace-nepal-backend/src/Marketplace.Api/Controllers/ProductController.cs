@@ -1,5 +1,7 @@
 using Marketpalce.Repository.Repositories.ProductRepo;
+using Marketpalce.Repository.Repositories.StaticValueReop;
 using Marketplace.Api.Models;
+using Marketplace.Api.Services.EmailService;
 using Marketplace.Api.Services.Helper;
 using Marketplace.Model.Models;
 using Marketplace.Models;
@@ -30,19 +32,25 @@ namespace Marketplace.Api.Controllers
         private readonly IOrderService _orderService;
         private readonly IFcmNotificationService _fcmService;
         private readonly IOrderRepository _orderRepo;
+        private readonly IEmailService _emailService;
+        private readonly IStaticValueRepository _staticValueRepo;
         private ModuleToCommon moduleToCommon = new ModuleToCommon();
         public ProductController(
             IProductRepository repo,
             IDbConnection db,
             IOrderService orderService,
             IFcmNotificationService fcmService,
-            IOrderRepository orderRepo)
+            IOrderRepository orderRepo,
+            IEmailService emailService,
+            IStaticValueRepository staticValueRepo)
         {
             repositorysitory = repo;
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _orderService = orderService ?? throw new ArgumentNullException(nameof(orderService));
             _fcmService = fcmService ?? throw new ArgumentNullException(nameof(fcmService));
             _orderRepo = orderRepo ?? throw new ArgumentNullException(nameof(orderRepo));
+            _emailService = emailService ?? throw new ArgumentNullException(nameof(emailService));
+            _staticValueRepo = staticValueRepo ?? throw new ArgumentNullException(nameof(staticValueRepo));
         }
         [HttpPost("Review")]
         public async Task<IActionResult> AddReview([FromBody] ProductReview review)
@@ -438,6 +446,69 @@ namespace Marketplace.Api.Controllers
                 throw;
             }
 
+            // Notify Admin users (Push + Email) when a product is added
+            try
+            {
+                var admins = (await _db.QueryAsync<(long UserId, long? CompanyId, string? Email, string? FmcToken)>(@"
+                    SELECT DISTINCT u.id AS UserId, u.company_id AS CompanyId, u.email AS Email, u.fmc_token AS FmcToken
+                    FROM dbo.users u
+                    INNER JOIN dbo.companies c ON c.id = u.company_id
+                    WHERE UPPER(ISNULL(c.company_type, '')) = 'ADMIN'")).ToList();
+
+                var placeholders = new Dictionary<string, string>
+                {
+                    { "#ProductName#", product.Name ?? string.Empty },
+                    { "#ProductId#", product.Id.ToString() },
+                    { "#CreatedBy#", userEmail ?? string.Empty }
+                };
+
+                foreach (var admin in admins)
+                {
+                    if (!string.IsNullOrWhiteSpace(admin.FmcToken))
+                    {
+                        long notifId = 0;
+                        try
+                        {
+                            notifId = await _orderRepo.InsertNotificationLogAsync(
+                                admin.UserId, admin.CompanyId, "product_added", admin.FmcToken, "p");
+                            await _fcmService.SendTemplateNotificationAsync(
+                                admin.FmcToken,
+                                "PushProductAddedTemplate",
+                                "New Product Added",
+                                $"Product \"{product.Name}\" has been added for approval.",
+                                placeholders,
+                                new Dictionary<string, string>
+                                {
+                                    { "type", "product_added" },
+                                    { "productId", product.Id.ToString() },
+                                    { "url", "/management/products" }
+                                });
+                            await _orderRepo.UpdateNotificationLogStatusAsync(notifId, "s");
+                        }
+                        catch
+                        {
+                            if (notifId > 0) try { await _orderRepo.UpdateNotificationLogStatusAsync(notifId, "e"); } catch { }
+                        }
+                    }
+                    if (!string.IsNullOrWhiteSpace(admin.Email))
+                    {
+                        try
+                        {
+                            var html = await MailHelper.RenderEmailAsync(
+                                _staticValueRepo,
+                                "ProductAddedEmailTemplate",
+                                "New Product Pending Approval",
+                                @"<h3 style=""margin-top:0;color:#0f172a;"">New Product Submitted</h3>
+                                  <p>Product <strong>#ProductName#</strong> was submitted by <strong>#CreatedBy#</strong> and is awaiting your approval.</p>",
+                                placeholders);
+                            await _emailService.SendAsync(admin.Email, $"New Product Added: {product.Name}", html);
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+
             return Ok(product);
         }
 
@@ -598,40 +669,56 @@ namespace Marketplace.Api.Controllers
 
                 tx.Commit();
 
-                if (request.Action == "Rejected")
+                if (request.Action == "Approved" || request.Action == "Rejected")
                 {
                     try
                     {
+                        bool isApproved = request.Action == "Approved";
                         var targetCompanyId = product.CompanyId ?? companyId;
-                        var remarksText = string.IsNullOrWhiteSpace(request.Remarks) ? "Rejected by administrator" : request.Remarks.Trim();
-                        var recipients = (await _db.QueryAsync<(long UserId, long? CompanyId, string? FmcToken)>(
-                            @"SELECT id AS UserId, company_id AS CompanyId, fmc_token AS FmcToken
+                        var remarksText = string.IsNullOrWhiteSpace(request.Remarks)
+                            ? (isApproved ? "Approved by administrator" : "Rejected by administrator")
+                            : request.Remarks.Trim();
+
+                        var recipients = (await _db.QueryAsync<(long UserId, long? CompanyId, string? Email, string? FmcToken)>(
+                            @"SELECT id AS UserId, company_id AS CompanyId, email AS Email, fmc_token AS FmcToken
                               FROM dbo.users
                               WHERE company_id = @CompanyId
                                 AND (email = @CreatedBy OR UPPER(ISNULL(role, '')) = 'CADMIN')",
                             new { CompanyId = targetCompanyId, CreatedBy = product.CreatedBy ?? string.Empty })).ToList();
+
+                        var placeholders = new Dictionary<string, string>
+                        {
+                            { "#ProductName#", product.Name ?? string.Empty },
+                            { "#ProductId#", id.ToString() },
+                            { "#Remarks#", remarksText }
+                        };
 
                         foreach (var r in recipients)
                         {
                             long notifId = await _orderRepo.InsertNotificationLogAsync(
                                 r.UserId,
                                 r.CompanyId,
-                                "product_rejected",
-                                $"Product \"{product.Name}\" was rejected. Reason: {remarksText}",
+                                isApproved ? "product_approved" : "product_rejected",
+                                $"Product \"{product.Name}\" was {(isApproved ? "approved" : "rejected")}.",
                                 "p");
 
                             if (!string.IsNullOrWhiteSpace(r.FmcToken))
                             {
                                 try
                                 {
-                                    await _fcmService.SendToUserAsync(
+                                    await _fcmService.SendTemplateNotificationAsync(
                                         r.FmcToken,
-                                        "Product Rejected",
-                                        $"Your product \"{product.Name}\" was rejected. Reason: {remarksText}",
+                                        isApproved ? "PushProductApprovedTemplate" : "PushProductRejectedTemplate",
+                                        isApproved ? "Product Approved" : "Product Rejected",
+                                        isApproved
+                                            ? $"Your product \"{product.Name}\" has been approved."
+                                            : $"Your product \"{product.Name}\" was rejected. Reason: {remarksText}",
+                                        placeholders,
                                         new Dictionary<string, string>
                                         {
-                                            { "type", "product_rejected" },
-                                            { "productId", id.ToString() }
+                                            { "type", isApproved ? "product_approved" : "product_rejected" },
+                                            { "productId", id.ToString() },
+                                            { "url", "/management/products" }
                                         });
                                     await _orderRepo.UpdateNotificationLogStatusAsync(notifId, "s");
                                 }
@@ -640,11 +727,31 @@ namespace Marketplace.Api.Controllers
                                     await _orderRepo.UpdateNotificationLogStatusAsync(notifId, "e");
                                 }
                             }
+
+                            if (!string.IsNullOrWhiteSpace(r.Email))
+                            {
+                                try
+                                {
+                                    var html = await MailHelper.RenderEmailAsync(
+                                        _staticValueRepo,
+                                        isApproved ? "ProductApprovedEmailTemplate" : "ProductRejectedEmailTemplate",
+                                        isApproved ? "Product Approved" : "Product Rejected",
+                                        isApproved
+                                            ? @"<h3 style=""margin-top:0;color:#0f172a;"">Product Approved</h3><p>Your product <strong>#ProductName#</strong> has been approved and is now live.</p>"
+                                            : @"<h3 style=""margin-top:0;color:#0f172a;"">Product Rejected</h3><p>Your product <strong>#ProductName#</strong> was rejected.</p><p><strong>Reason:</strong> #Remarks#</p>",
+                                        placeholders);
+                                    await _emailService.SendAsync(
+                                        r.Email,
+                                        isApproved ? $"Product Approved: {product.Name}" : $"Product Rejected: {product.Name}",
+                                        html);
+                                }
+                                catch { }
+                            }
                         }
                     }
                     catch
                     {
-                        // Do not fail rejection if notification delivery fails
+                        // Do not fail decision if notification delivery fails
                     }
                 }
 
