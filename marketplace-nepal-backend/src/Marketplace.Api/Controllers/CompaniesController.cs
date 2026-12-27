@@ -236,7 +236,10 @@ namespace Marketplace.Api.Controllers
 
             try
             {
-                var isAdmin = string.Equals(User.FindFirst("company_type")?.Value, "ADMIN", StringComparison.OrdinalIgnoreCase);
+                var isAdmin = string.Equals(User.FindFirst("company_type")?.Value, "ADMIN", StringComparison.OrdinalIgnoreCase)
+                    || User.Claims.Any(c => c.Type == System.Security.Claims.ClaimTypes.Role &&
+                        (c.Value.Equals("sadmin", StringComparison.OrdinalIgnoreCase) ||
+                         c.Value.EndsWith("_ADMIN", StringComparison.OrdinalIgnoreCase)));
                 long.TryParse(model.Company.CompanyId, out var targetCompanyId);
                 var existingCompany = targetCompanyId > 0 ? await _companies.GetByIdAsync(targetCompanyId) : null;
                 var isKycRequired = string.Equals(existingCompany?.ApproveFg, "K", StringComparison.OrdinalIgnoreCase);
@@ -389,10 +392,13 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpGet("{id:long}/credit-history")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer,ADMIN", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer,ADMIN", Roles = "admin,editor")]
         public async Task<IActionResult> GetCreditHistory(long id, [FromQuery] int? limit = null)
         {
-            var isAdmin = string.Equals(User.FindFirst("company_type")?.Value, "ADMIN", StringComparison.OrdinalIgnoreCase);
+            var isAdmin = string.Equals(User.FindFirst("company_type")?.Value, "ADMIN", StringComparison.OrdinalIgnoreCase)
+                || User.Claims.Any(c => c.Type == System.Security.Claims.ClaimTypes.Role &&
+                    (c.Value.Equals("sadmin", StringComparison.OrdinalIgnoreCase) ||
+                     c.Value.EndsWith("_ADMIN", StringComparison.OrdinalIgnoreCase)));
             var userCompanyId = User.FindFirst("company_id")?.Value;
             if (!isAdmin && userCompanyId != id.ToString())
                 return Forbid();

@@ -91,6 +91,7 @@ builder.Services.AddAuthentication(options =>
         ValidateIssuerSigningKey = true,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
         ValidateLifetime = true,
+        ClockSkew = TimeSpan.FromMinutes(1),
         RoleClaimType = ClaimTypes.Role,
     };
 });
@@ -160,27 +161,21 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-// Developer exception page (only in Development)
+// Developer exception page & Swagger (only in Development)
 if (app.Environment.IsDevelopment())
 {
     app.UseDeveloperExceptionPage();
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Marketplace API v1");
+        c.DocExpansion(Swashbuckle.AspNetCore.SwaggerUI.DocExpansion.None);
+    });
 }
 
 // Add DelegateHaldelerMiddleware early so it wraps the rest of the pipeline.
 // This middleware captures response and can wrap into ApiResponse or log, timing, etc.
 app.UseMiddleware<DelegateHaldelerMiddleware>();
-
-// Redirect root to swagger UI
-app.MapGet("/", () => Results.Redirect("/swagger"));
-
-// Expose swagger UI and JSON (place Swagger middleware before auth so the UI and JSON are accessible without JWT)
-// If you want swagger protected, move these calls after UseAuthentication/UseAuthorization.
-app.UseSwagger();
-app.UseSwaggerUI(c =>
-{
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "Marketplace API v1");
-    c.DocExpansion(Swashbuckle.AspNetCore.SwaggerUI.DocExpansion.None);
-});
 
 // CORS, Routing, Auth
 app.UseCors();

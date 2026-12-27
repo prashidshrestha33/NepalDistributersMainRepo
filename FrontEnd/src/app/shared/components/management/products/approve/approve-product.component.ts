@@ -56,7 +56,15 @@ getImageUrl(imageName?: string): string {
   // =========================
   // Inputs & Outputs
   // =========================
-  @Input() product: (Product & { categoryName?: string; brandName?: string }) | null = null;
+  @Input() product: (Product & {
+    categoryName?: string;
+    brandName?: string;
+    manufacturerName?: string;
+    companyName?: string;
+    createdByName?: string;
+    createdBy?: string;
+    createdAt?: string | Date;
+  }) | null = null;
 
   /** Emits when product is approved or rejected */
   @Output() approve = new EventEmitter<{ status: 'Approved' | 'Rejected'; reason?: string; email?: string }>();

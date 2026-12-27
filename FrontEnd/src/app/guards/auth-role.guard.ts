@@ -41,18 +41,19 @@ export class AuthRoleGuard implements CanActivate {
       return this.router.createUrlTree(['/']);
     }
 
-    // 2. Super Admin-only pages: Transactions, Homepage Settings, Company, Advertisements
+    // 2. Super Admin-only pages: Transactions, Homepage Settings, Company, Advertisements, Credit Requests Admin
     if (
       isRoute('/management/transactions') ||
       isRoute('/management/homepage-static-values-catalog') ||
       isRoute('/management/advertisements') ||
-      isRoute('/management/company')
+      isRoute('/management/company') ||
+      isRoute('/management/credit-requests')
     ) {
       return this.router.createUrlTree(['/']);
     }
 
-    // 3. Users — only R-Admin, W-Admin, D-Admin, M-Admin (plus Super Admin above)
-    if (isRoute('/management/users')) {
+    // 3. Users & Credit Request — only R-Admin, W-Admin, D-Admin, M-Admin (plus Super Admin above)
+    if (isRoute('/management/users') || isRoute('/management/credit-request')) {
       const allowedTypes = ['Manufacturer', 'Wholesaler', 'Distributor', 'Dealer', 'Retailer'];
       if (allowedTypes.includes(companyType) && role === 'admin') {
         return true;

@@ -69,15 +69,44 @@ namespace Marketplace.Api.Controllers
                 return StatusCode(500, new { error = "Failed to fetch users", details = ex.Message });
             }
         }
+        private bool IsSuperAdminUser()
+        {
+            if (string.Equals(User.FindFirstValue("company_type"), "ADMIN", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return User.Claims.Any(c =>
+                c.Type == ClaimTypes.Role &&
+                (c.Value.Equals("sadmin", StringComparison.OrdinalIgnoreCase) ||
+                 c.Value.Equals("admin_ADMIN", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        private bool IsCompanyAdmin()
+        {
+            return User.Claims.Any(c =>
+                c.Type == ClaimTypes.Role &&
+                (c.Value.Equals("admin", StringComparison.OrdinalIgnoreCase) ||
+                 c.Value.StartsWith("admin_", StringComparison.OrdinalIgnoreCase) ||
+                 c.Value.Equals("cadmin", StringComparison.OrdinalIgnoreCase) ||
+                 c.Value.StartsWith("cadmin_", StringComparison.OrdinalIgnoreCase)));
+        }
+
         [HttpGet("{id:long}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer,ADMIN", Roles = "admin,editor")]
         public async Task<IActionResult> GetById(long id)
         {
+            var isSuperAdmin = IsSuperAdminUser();
+            var isCompanyAdmin = IsCompanyAdmin();
+            long.TryParse(User.FindFirstValue("Userid") ?? User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId);
+            long.TryParse(User.FindFirstValue("company_id"), out var currentCompanyId);
 
-            string? customClaim = HttpContext.User.GetClaimValue("MyCustomClaim");
-            
+            if (!isSuperAdmin && !isCompanyAdmin && currentUserId != id)
+                return Forbid();
+
             var c = await _users.GetByIdAsync(id);
             if (c == null) return NotFound();
+
+            if (!isSuperAdmin && isCompanyAdmin && c.CompanyId != currentCompanyId)
+                return Forbid();
+
             return Ok(c);
         }
 
@@ -152,7 +181,7 @@ namespace Marketplace.Api.Controllers
             return Ok(new { success = rowsAffected > 0 });
         }
         [HttpPost("EditUser")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer,ADMIN", Roles = "admin,editor")]
         public async Task<IActionResult> EditUser([FromBody] MarketplaceUser req)
         {
             if (req == null) return BadRequest(new { error = "Request body required." });
@@ -168,12 +197,23 @@ namespace Marketplace.Api.Controllers
                 return ValidationProblem(ModelState);
             }
 
+            var isSuperAdmin = IsSuperAdminUser();
+            var isCompanyAdmin = IsCompanyAdmin();
+            long.TryParse(User.FindFirstValue("Userid") ?? User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId);
+            long.TryParse(User.FindFirstValue("company_id"), out var currentCompanyId);
+
+            if (!isSuperAdmin && !isCompanyAdmin && currentUserId != req.Id)
+                return Forbid();
+
             var email = req.Email.Trim().ToLowerInvariant();
 
             // Check if the user exists
-            var user = await _users.GetuserByid(req.Id.ToString()); // Implement this repo function if missing
+            var user = await _users.GetuserByid(req.Id.ToString());
             if (user == null)
                 return NotFound(new { error = "User not found." });
+
+            if (!isSuperAdmin && user.CompanyId != currentCompanyId)
+                return Forbid();
 
             if (_db.State != ConnectionState.Open) _db.Open();
             using var tx = _db.BeginTransaction();
@@ -184,10 +224,18 @@ namespace Marketplace.Api.Controllers
                 user.Email = email;
                 user.FullName = req.FullName ?? user.FullName;
                 user.Phone = req.Phone ?? user.Phone;
-                user.CompanyId = req.CompanyId ?? user.CompanyId;
-                user.Role = (req.Role ?? user.Role).Trim().ToLowerInvariant();
-                user.Status = req.Status ?? user.Status;
-                user.Tier = req.Tier ?? user.Tier;
+                if (isSuperAdmin)
+                {
+                    user.CompanyId = req.CompanyId ?? user.CompanyId;
+                    user.Role = (req.Role ?? user.Role).Trim().ToLowerInvariant();
+                    user.Status = req.Status ?? user.Status;
+                    user.Tier = req.Tier ?? user.Tier;
+                }
+                else if (isCompanyAdmin)
+                {
+                    user.Role = (req.Role ?? user.Role).Trim().ToLowerInvariant();
+                    user.Status = req.Status ?? user.Status;
+                }
                 user.GoogleId = req.GoogleId ?? user.GoogleId;
                 user.FacebookId = req.FacebookId ?? user.FacebookId;
                 if (!string.IsNullOrWhiteSpace(req.PasswordHash))

@@ -12,7 +12,13 @@ import { QuotationService } from '../../../../services/management/management.ser
 })
 export class BuyersRequestsComponent implements OnInit {
   requests: any[] = [];
+  viewMode: 'list' | 'grid' | 'table' = 'list';
+  expandedRequestId: number | null = null;
   loading = false;
+
+  toggleExpand(req: any): void {
+    this.expandedRequestId = this.expandedRequestId === req.requestId ? null : req.requestId;
+  }
   processingId: number | null = null;
   successMessage: string | null = null;
   errorMessage: string | null = null;

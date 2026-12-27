@@ -26,25 +26,6 @@ namespace Marketplace.Api.Controllers
             _db = db;
         }
 
-        private async Task EnsureTableAsync()
-        {
-            const string ddl = @"
-                IF OBJECT_ID('dbo.advertisment', 'U') IS NULL
-                BEGIN
-                    CREATE TABLE dbo.advertisment (
-                        advertisement_id BIGINT IDENTITY(1,1) PRIMARY KEY,
-                        company_type NVARCHAR(100) NULL,
-                        company_id BIGINT NULL,
-                        note NVARCHAR(MAX) NULL,
-                        show_in_notice_board BIT NOT NULL DEFAULT 0,
-                        is_active BIT NOT NULL DEFAULT 1,
-                        created_at DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
-                        created_by NVARCHAR(255) NULL
-                    );
-                END";
-            await _db.ExecuteAsync(ddl);
-        }
-
         [HttpPost]
         [AuthorizeRoles(CompanyTypes = "ADMIN", Roles = "admin")]
         [Consumes("multipart/form-data")]
@@ -53,9 +34,9 @@ namespace Marketplace.Api.Controllers
             [FromForm] long? companyId,
             [FromForm] string? note,
             [FromForm] bool showInNoticeBoard = false,
+            [FromForm] bool showInBanner = false,
             List<IFormFile>? files = null)
         {
-            await EnsureTableAsync();
 
             if (string.IsNullOrWhiteSpace(note) && (files == null || files.Count == 0))
                 return BadRequest(new { success = false, message = "Note or at least one image is required." });
@@ -67,15 +48,16 @@ namespace Marketplace.Api.Controllers
             var normalizedType = string.IsNullOrWhiteSpace(companyType) ? "ALL" : companyType.Trim();
 
             long advId = await _db.QuerySingleAsync<long>(@"
-                INSERT INTO dbo.advertisment (company_type, company_id, note, show_in_notice_board, is_active, created_at, created_by)
+                INSERT INTO dbo.advertisment (company_type, company_id, note, show_in_notice_board, add_in_banner, is_active, created_at, created_by)
                 OUTPUT INSERTED.advertisement_id
-                VALUES (@CompanyType, @CompanyId, @Note, @ShowInNoticeBoard, 1, SYSUTCDATETIME(), @CreatedBy);",
+                VALUES (@CompanyType, @CompanyId, @Note, @ShowInNoticeBoard, @ShowInBanner, 1, SYSUTCDATETIME(), @CreatedBy);",
                 new
                 {
                     CompanyType = normalizedType,
                     CompanyId = companyId.HasValue && companyId.Value > 0 ? companyId : (long?)null,
                     Note = note?.Trim(),
                     ShowInNoticeBoard = showInNoticeBoard,
+                    ShowInBanner = showInBanner,
                     CreatedBy = adminEmail
                 });
 
@@ -124,6 +106,7 @@ namespace Marketplace.Api.Controllers
             public string? CompanyName { get; set; }
             public string? Note { get; set; }
             public bool ShowInNoticeBoard { get; set; }
+            public bool ShowInBanner { get; set; }
             public DateTimeOffset CreatedAt { get; set; }
             public string? CreatedBy { get; set; }
             public List<string> Images { get; set; } = new();
@@ -151,10 +134,117 @@ namespace Marketplace.Api.Controllers
             return list;
         }
 
+        [HttpGet]
+        [AuthorizeRoles(CompanyTypes = "ADMIN", Roles = "admin")]
+        public async Task<IActionResult> GetAll()
+        {
+            var allActive = (await _db.QueryAsync<AdvertisementDto>(@"
+                SELECT
+                    a.advertisement_id AS AdvertisementId,
+                    a.company_type AS CompanyType,
+                    a.company_id AS CompanyId,
+                    c.name AS CompanyName,
+                    a.note AS Note,
+                    a.show_in_notice_board AS ShowInNoticeBoard,
+                    CAST(CASE WHEN ISNULL(a.add_in_banner, 0) = 1 THEN 1 ELSE 0 END AS BIT) AS ShowInBanner,
+                    a.created_at AS CreatedAt,
+                    a.created_by AS CreatedBy
+                FROM dbo.advertisment a
+                LEFT JOIN dbo.companies c ON c.id = a.company_id
+                WHERE ISNULL(a.is_active, 1) = 1
+                ORDER BY a.created_at DESC, a.advertisement_id DESC;")).ToList();
+
+            var ads = await AttachImagesAsync(allActive);
+            return Ok(new { success = true, data = ads });
+        }
+
+        [HttpPut("{id:long}")]
+        [AuthorizeRoles(CompanyTypes = "ADMIN", Roles = "admin")]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> Update(
+            long id,
+            [FromForm] string? companyType,
+            [FromForm] long? companyId,
+            [FromForm] string? note,
+            [FromForm] bool showInNoticeBoard = false,
+            [FromForm] bool showInBanner = false,
+            [FromForm] List<string>? removeImages = null,
+            List<IFormFile>? files = null)
+        {
+            var existing = await _db.QueryFirstOrDefaultAsync<long?>(
+                "SELECT advertisement_id FROM dbo.advertisment WHERE advertisement_id = @Id AND ISNULL(is_active, 1) = 1",
+                new { Id = id });
+            if (!existing.HasValue)
+                return NotFound(new { success = false, message = "Advertisement not found." });
+
+            var normalizedType = string.IsNullOrWhiteSpace(companyType) ? "ALL" : companyType.Trim();
+            await _db.ExecuteAsync(@"
+                UPDATE dbo.advertisment
+                SET company_type = @CompanyType,
+                    company_id = @CompanyId,
+                    note = @Note,
+                    show_in_notice_board = @ShowInNoticeBoard,
+                    add_in_banner = @ShowInBanner
+                WHERE advertisement_id = @Id;",
+                new
+                {
+                    Id = id,
+                    CompanyType = normalizedType,
+                    CompanyId = companyId.HasValue && companyId.Value > 0 ? companyId : (long?)null,
+                    Note = note?.Trim(),
+                    ShowInNoticeBoard = showInNoticeBoard,
+                    ShowInBanner = showInBanner
+                });
+
+            if (removeImages != null && removeImages.Count > 0)
+            {
+                await _db.ExecuteAsync(
+                    "DELETE FROM dbo.Global_Uploades WHERE advertisement_id = @AdvertisementId AND image IN @Images;",
+                    new { AdvertisementId = (int)id, Images = removeImages });
+            }
+
+            if (files != null && files.Count > 0)
+            {
+                long.TryParse(User.FindFirstValue("company_id"), out var adminCompanyId);
+                long.TryParse(User.FindFirstValue("Userid"), out var adminUserId);
+                var uploadPath = Path.Combine(Directory.GetCurrentDirectory(), "UploadedImages");
+                if (!Directory.Exists(uploadPath))
+                    Directory.CreateDirectory(uploadPath);
+
+                var allowed = new[] { ".jpg", ".jpeg", ".png", ".gif", ".webp" };
+                long uploadCompanyId = (companyId.HasValue && companyId.Value > 0) ? companyId.Value : (adminCompanyId > 0 ? adminCompanyId : 1);
+
+                foreach (var file in files)
+                {
+                    if (file == null || file.Length <= 0) continue;
+                    var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+                    if (Array.IndexOf(allowed, ext) == -1) continue;
+
+                    var fileName = $"adv_{id}_{Guid.NewGuid()}{ext}";
+                    using (var fs = new FileStream(Path.Combine(uploadPath, fileName), FileMode.Create))
+                    {
+                        await file.CopyToAsync(fs);
+                    }
+
+                    await _db.ExecuteAsync(@"
+                        INSERT INTO dbo.Global_Uploades (company_id, request_id, user_id, image, advertisement_id)
+                        VALUES (@CompanyId, NULL, @UserId, @Image, @AdvertisementId);",
+                        new
+                        {
+                            CompanyId = uploadCompanyId,
+                            UserId = adminUserId > 0 ? adminUserId : (long?)null,
+                            Image = fileName,
+                            AdvertisementId = (int)id
+                        });
+                }
+            }
+
+            return Ok(new { success = true, message = "Advertisement updated successfully." });
+        }
+
         [HttpGet("feed")]
         public async Task<IActionResult> GetFeed()
         {
-            await EnsureTableAsync();
 
             long.TryParse(User.FindFirstValue("company_id"), out var companyId);
             var companyType = (User.FindFirstValue("company_type") ?? "").Trim();
@@ -168,6 +258,7 @@ namespace Marketplace.Api.Controllers
                     c.name AS CompanyName,
                     a.note AS Note,
                     a.show_in_notice_board AS ShowInNoticeBoard,
+                    CAST(CASE WHEN ISNULL(a.add_in_banner, 0) = 1 THEN 1 ELSE 0 END AS BIT) AS ShowInBanner,
                     a.created_at AS CreatedAt,
                     a.created_by AS CreatedBy
                 FROM dbo.advertisment a
@@ -185,16 +276,16 @@ namespace Marketplace.Api.Controllers
                 new { IsAdmin = isAdmin ? 1 : 0, CompanyId = companyId, CompanyType = companyType })).ToList();
 
             var noticeBoard = await AttachImagesAsync(allActive.Where(a => a.ShowInNoticeBoard));
-            var dashboardAds = await AttachImagesAsync(allActive.Where(a => !a.ShowInNoticeBoard).Take(5));
+            var bannerAds = await AttachImagesAsync(allActive.Where(a => a.ShowInBanner));
+            var dashboardAds = await AttachImagesAsync(allActive.Where(a => !a.ShowInNoticeBoard && !a.ShowInBanner).Take(5));
 
-            return Ok(new { success = true, noticeBoard, dashboardAds });
+            return Ok(new { success = true, noticeBoard, bannerAds, dashboardAds });
         }
 
         [HttpDelete("{id:long}")]
         [AuthorizeRoles(CompanyTypes = "ADMIN", Roles = "admin")]
         public async Task<IActionResult> Delete(long id)
         {
-            await EnsureTableAsync();
             var rows = await _db.ExecuteAsync(
                 "UPDATE dbo.advertisment SET is_active = 0 WHERE advertisement_id = @Id;",
                 new { Id = id });

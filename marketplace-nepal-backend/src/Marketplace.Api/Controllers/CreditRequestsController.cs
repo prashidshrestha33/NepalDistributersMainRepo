@@ -42,51 +42,6 @@ namespace Marketplace.Api.Controllers
             _orderRepo = orderRepo;
         }
 
-        private async Task EnsureCreditTablesAsync()
-        {
-            const string ddl = @"
-                IF OBJECT_ID('dbo.credit_request', 'U') IS NULL
-                BEGIN
-                    CREATE TABLE dbo.credit_request (
-                        request_id BIGINT IDENTITY(1,1) PRIMARY KEY,
-                        company_id BIGINT NOT NULL,
-                        user_id BIGINT NULL,
-                        quantity INT NOT NULL,
-                        unit_price DECIMAL(18,2) NOT NULL DEFAULT 500,
-                        price DECIMAL(18,2) NOT NULL,
-                        image_id BIGINT NULL,
-                        remarks NVARCHAR(500) NULL,
-                        status NVARCHAR(30) NOT NULL DEFAULT 'pending',
-                        created_at DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
-                        approved_at DATETIMEOFFSET NULL,
-                        approved_by NVARCHAR(255) NULL
-                    );
-                END
-                IF OBJECT_ID('dbo.Global_Uploades', 'U') IS NULL
-                BEGIN
-                    CREATE TABLE dbo.Global_Uploades (
-                        id BIGINT IDENTITY(1,1) PRIMARY KEY,
-                        company_id BIGINT NOT NULL,
-                        request_id BIGINT NULL,
-                        user_id BIGINT NULL,
-                        image NVARCHAR(500) NOT NULL,
-                        created_at DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME()
-                    );
-                END
-                ELSE
-                BEGIN
-                    IF COL_LENGTH('dbo.Global_Uploades', 'request_id') IS NULL
-                        ALTER TABLE dbo.Global_Uploades ADD request_id BIGINT NULL;
-                    IF COL_LENGTH('dbo.Global_Uploades', 'company_id') IS NULL
-                        ALTER TABLE dbo.Global_Uploades ADD company_id BIGINT NULL;
-                    IF COL_LENGTH('dbo.Global_Uploades', 'user_id') IS NULL
-                        ALTER TABLE dbo.Global_Uploades ADD user_id BIGINT NULL;
-                    IF COL_LENGTH('dbo.Global_Uploades', 'image') IS NULL
-                        ALTER TABLE dbo.Global_Uploades ADD image NVARCHAR(500) NULL;
-                END";
-            await _db.ExecuteAsync(ddl);
-        }
-
         [HttpGet("config")]
         [AllowAnonymous]
         public async Task<IActionResult> GetCreditConfig()
@@ -157,7 +112,6 @@ namespace Marketplace.Api.Controllers
             if (companyId <= 0 || quantity <= 0)
                 return BadRequest(new { success = false, message = "Valid company and credit quantity are required." });
 
-            await EnsureCreditTablesAsync();
 
             // Read price per credit from Catalog 6
             decimal unitPrice = 500;
@@ -276,15 +230,26 @@ namespace Marketplace.Api.Controllers
 
         [HttpPost("{requestId:long}/reupload")]
         [AllowAnonymous]
+        [RequestSizeLimit(10_000_000)]
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> ReuploadReceipt(long requestId, [FromForm] long companyId, [FromForm] long? userId, IFormFile file)
         {
             if (file == null || file.Length == 0)
                 return BadRequest(new { success = false, message = "Receipt file is required." });
-
-            await EnsureCreditTablesAsync();
+            if (file.Length > 10 * 1024 * 1024)
+                return BadRequest(new { success = false, message = "File exceeds 10 MB limit." });
 
             var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            var allowed = new[] { ".jpg", ".jpeg", ".png", ".gif", ".pdf", ".webp" };
+            if (Array.IndexOf(allowed, ext) == -1)
+                return BadRequest(new { success = false, message = "Invalid receipt file type." });
+
+            var ownerCompanyId = await _db.ExecuteScalarAsync<long?>(
+                "SELECT company_id FROM dbo.credit_request WHERE request_id = @RequestId",
+                new { RequestId = requestId });
+            if (!ownerCompanyId.HasValue || ownerCompanyId.Value != companyId)
+                return NotFound(new { success = false, message = "Credit request not found for this company." });
+
             var savedFileName = $"receipt_{Guid.NewGuid()}{ext}";
             var uploadPath = Path.Combine(Directory.GetCurrentDirectory(), "UploadedImages");
             if (!Directory.Exists(uploadPath))
@@ -312,7 +277,6 @@ namespace Marketplace.Api.Controllers
         [AuthorizeRoles(CompanyTypes = "ADMIN", Roles = "admin")]
         public async Task<IActionResult> GetAllCreditRequests()
         {
-            await EnsureCreditTablesAsync();
 
             const string sql = @"
                 SELECT
@@ -351,7 +315,6 @@ namespace Marketplace.Api.Controllers
         [AuthorizeRoles(CompanyTypes = "ADMIN", Roles = "admin")]
         public async Task<IActionResult> ApproveCreditRequest(long requestId, [FromBody] ApproveCreditPayload? payload = null)
         {
-            await EnsureCreditTablesAsync();
 
             var req = await _db.QueryFirstOrDefaultAsync<dynamic>(
                 "SELECT request_id, company_id, quantity, unit_price, status FROM dbo.credit_request WHERE request_id = @RequestId",
@@ -470,7 +433,6 @@ namespace Marketplace.Api.Controllers
         [AuthorizeRoles(CompanyTypes = "ADMIN", Roles = "admin")]
         public async Task<IActionResult> SendIssueMail(long requestId, [FromBody] SendIssueMailPayload payload)
         {
-            await EnsureCreditTablesAsync();
 
             var info = await _db.QueryFirstOrDefaultAsync<dynamic>(@"
                 SELECT cr.request_id, u.email AS UserEmail, u.full_name AS UserName, c.name AS CompanyName

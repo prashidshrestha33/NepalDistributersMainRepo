@@ -428,14 +428,14 @@ export class ProductFormComponent implements OnInit {
         /* -------- BRAND -------- */
 
         const brand = this.brands.find(
-          b => b.staticId === product.brandId
+          b => Number(b.staticId) === Number(product.brandId)
         );
 
         if (brand) {
 
           this.brandControl.setValue(
-            brand.staticValueKey,
-            { emitEvent: true }
+            brand.staticValueKey || brand.staticData || '',
+            { emitEvent: false }
           );
 
           this.form.get('brandId')?.setValue(brand.staticId);
@@ -449,14 +449,14 @@ export class ProductFormComponent implements OnInit {
         /* -------- MANUFACTURE -------- */
 
         const manu = this.manufactures.find(
-          m => m.staticId === product.manufacturerId
+          m => Number(m.staticId) === Number(product.manufacturerId)
         );
 
         if (manu) {
 
           this.manufactureControl.setValue(
-            manu.staticValueKey,
-            { emitEvent: true }
+            manu.staticValueKey || manu.staticData || '',
+            { emitEvent: false }
           );
 
           this.form.get('manufacturerId')?.setValue(manu.staticId);
@@ -980,10 +980,10 @@ export class ProductFormComponent implements OnInit {
 
         console.error(err);
 
-        this.showSnackbar(
-          'Product update failed',
-          false
-        );
+        const msg = err?.error?.message || err?.message || (this.editMode ? 'Product update failed' : 'Product creation failed');
+        this.error = msg;
+        Swal.fire('Duplicate / Validation Error', msg, 'warning');
+        this.showSnackbar(msg, false);
 
       }
 

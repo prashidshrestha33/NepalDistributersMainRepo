@@ -122,7 +122,8 @@ SELECT TOP (1)
   approve_fg AS ApproveFg,
   CAST(approve_ts AS datetime) AS ApproveTs,
   reject_comment AS RejectComment,
-  ISNULL(order_flow_mode, 'H') AS OrderFlowMode
+  ISNULL(order_flow_mode, 'H') AS OrderFlowMode,
+  (SELECT TOP (1) u.email FROM dbo.users u WHERE u.company_id = dbo.companies.id ORDER BY CASE WHEN LOWER(ISNULL(u.role, '')) = 'admin' THEN 0 ELSE 1 END, u.id ASC) AS Email
 FROM dbo.companies
 WHERE id = @Id;";
 
@@ -404,7 +405,6 @@ SET
     registration_document = ISNULL(@RegistrationDocument, registration_document),
     company_type = ISNULL(@CompanyType, company_type),
     status = ISNULL(@Status, status),
-    credits = ISNULL(@Credits, credits),
     tier = ISNULL(@Tier, tier),
     location = ISNULL(@Location, location),
     google_map_location = CASE 
@@ -459,29 +459,8 @@ WHERE id = @CompanyId;
             return (await _db.QueryAsync<long>(sql, new { CompanyId = companyId })).ToList();
         }
 
-        private async Task EnsureOrderAccessSchemaAsync()
-        {
-            const string sql = @"
-                IF COL_LENGTH('dbo.Companies', 'order_flow_mode') IS NULL
-                BEGIN
-                    ALTER TABLE dbo.Companies ADD order_flow_mode CHAR(1) NOT NULL CONSTRAINT DF_Companies_OrderFlowMode DEFAULT 'H';
-                END
-                IF OBJECT_ID('dbo.company_order_access', 'U') IS NULL
-                BEGIN
-                    CREATE TABLE dbo.company_order_access (
-                        id BIGINT IDENTITY(1,1) PRIMARY KEY,
-                        company_id BIGINT NOT NULL,
-                        access_company_type NVARCHAR(50) NOT NULL,
-                        created_at DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
-                        CONSTRAINT UQ_company_order_access UNIQUE (company_id, access_company_type)
-                    );
-                END";
-            await _db.ExecuteAsync(sql);
-        }
-
         public async Task<(string OrderFlowMode, List<string> AccessTypes)> GetOrderAccessAsync(long companyId)
         {
-            await EnsureOrderAccessSchemaAsync();
             var mode = await _db.ExecuteScalarAsync<string>(
                 "SELECT ISNULL(order_flow_mode, 'H') FROM dbo.companies WHERE id = @CompanyId",
                 new { CompanyId = companyId }) ?? "H";
@@ -495,7 +474,6 @@ WHERE id = @CompanyId;
 
         public async Task SaveOrderAccessAsync(long companyId, string orderFlowMode, List<string> accessTypes)
         {
-            await EnsureOrderAccessSchemaAsync();
             var normalizedMode = string.Equals(orderFlowMode, "C", StringComparison.OrdinalIgnoreCase) ? "C" : "H";
 
             await _db.ExecuteAsync(

@@ -4,9 +4,28 @@
       <h1 class="saas-title">Buyers Request</h1>
       <p class="text-xs text-slate-500 mt-1">Review partial or custom item demands submitted by buyers against your quotations.</p>
     </div>
-    <button type="button" (click)="loadRequests()" class="saas-btn-secondary h-9 px-3.5 text-xs">
-      Refresh
-    </button>
+    <div class="flex items-center gap-2">
+      <div class="inline-flex items-center rounded-xl bg-white p-1 border border-slate-200 shadow-xs">
+        <button type="button" (click)="viewMode = 'list'"
+          [ngClass]="viewMode === 'list' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'"
+          class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all">
+          List
+        </button>
+        <button type="button" (click)="viewMode = 'grid'"
+          [ngClass]="viewMode === 'grid' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'"
+          class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all">
+          Grid
+        </button>
+        <button type="button" (click)="viewMode = 'table'"
+          [ngClass]="viewMode === 'table' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'"
+          class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all">
+          Table
+        </button>
+      </div>
+      <button type="button" (click)="loadRequests()" class="saas-btn-secondary h-9 px-3.5 text-xs">
+        Refresh
+      </button>
+    </div>
   </div>
 
   <div *ngIf="successMessage" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
@@ -26,7 +45,85 @@
     <p class="text-xs text-slate-400 mt-1">When a buyer selects specific items or custom quantities from your quote, they will appear here for approval.</p>
   </div>
 
-  <div *ngIf="!loading && requests.length > 0" class="space-y-4">
+  <div *ngIf="!loading && requests.length > 0 && viewMode === 'table'" class="saas-table-card">
+    <div class="overflow-x-auto">
+      <table class="saas-table">
+        <thead>
+          <tr>
+            <th>Order #</th>
+            <th>Quote #</th>
+            <th>Buyer</th>
+            <th>Items</th>
+            <th>Delivery</th>
+            <th>Total</th>
+            <th>Status</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngFor="let req of requests">
+            <tr class="cursor-pointer hover:bg-slate-50" (click)="toggleExpand(req)">
+              <td class="font-bold text-slate-900">{{ req.orderNumber || ('ORD-' + req.orderId) }}</td>
+              <td class="text-xs text-slate-600">{{ req.quoteNumber }}</td>
+              <td class="text-xs font-semibold text-slate-800">{{ req.buyerCompanyName || ('Buyer #' + req.buyerCompanyId) }}</td>
+              <td class="text-xs text-slate-700">{{ (req.items || []).length }} item(s)</td>
+              <td class="text-xs tabular-nums">Rs {{ req.deliveryCharge | number:'1.2-2' }}</td>
+              <td class="font-bold text-slate-900 tabular-nums">Rs {{ getTotal(req) | number:'1.2-2' }}</td>
+              <td>
+                <span class="rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider"
+                  [ngClass]="{
+                    'bg-amber-50 text-amber-700 border border-amber-200': req.status === 'pending_seller_approval',
+                    'bg-indigo-50 text-indigo-700 border border-indigo-200': req.status === 'pending_buyer_approval',
+                    'bg-emerald-50 text-emerald-700 border border-emerald-200': req.status === 'approved',
+                    'bg-rose-50 text-rose-700 border border-rose-200': req.status === 'rejected'
+                  }">
+                  {{ req.status === 'pending_seller_approval' ? 'Pending Approval' : req.status === 'pending_buyer_approval' ? 'Awaiting Buyer' : (req.status | titlecase) }}
+                </span>
+              </td>
+              <td class="text-right">
+                <div class="inline-flex items-center gap-1.5">
+                  <button type="button" (click)="$event.stopPropagation(); toggleExpand(req)"
+                    class="rounded-lg bg-slate-100 hover:bg-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                    {{ expandedRequestId === req.requestId ? 'Hide' : 'Items' }}
+                  </button>
+                  <ng-container *ngIf="req.status === 'pending_seller_approval'">
+                    <button type="button" (click)="$event.stopPropagation(); reject(req)" class="rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 px-2.5 py-1 text-xs font-semibold">Reject</button>
+                    <button type="button" (click)="$event.stopPropagation(); approve(req)" class="rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 px-2.5 py-1 text-xs font-semibold">Approve</button>
+                  </ng-container>
+                </div>
+              </td>
+            </tr>
+            <tr *ngIf="expandedRequestId === req.requestId" class="bg-slate-50/70">
+              <td colspan="8" class="p-4">
+                <table class="w-full text-left text-xs">
+                  <thead>
+                    <tr class="border-b border-slate-200 text-slate-500 uppercase text-[10px]">
+                      <th class="py-1.5 pr-2">Product</th>
+                      <th class="py-1.5 px-2 text-right">Requested Qty</th>
+                      <th class="py-1.5 px-2">Note</th>
+                      <th class="py-1.5 px-2 text-right">Unit Rate</th>
+                      <th class="py-1.5 pl-2 text-right">Line Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let item of req.items" class="border-b border-slate-100 last:border-b-0">
+                      <td class="py-1.5 pr-2 font-semibold text-slate-800">{{ item.productName }}</td>
+                      <td class="py-1.5 px-2 text-right font-bold tabular-nums">{{ item.requestedQuantity }}</td>
+                      <td class="py-1.5 px-2 text-slate-500">{{ item.itemNote || item.note || '—' }}</td>
+                      <td class="py-1.5 px-2 text-right tabular-nums">Rs {{ item.unitRate | number:'1.2-2' }}</td>
+                      <td class="py-1.5 pl-2 text-right font-bold tabular-nums">Rs {{ item.lineTotal | number:'1.2-2' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </td>
+            </tr>
+          </ng-container>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div *ngIf="!loading && requests.length > 0 && viewMode !== 'table'" [ngClass]="viewMode === 'grid' ? 'grid grid-cols-1 lg:grid-cols-2 gap-4' : 'space-y-4'">
     <div *ngFor="let req of requests" class="saas-card p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div class="flex flex-wrap items-center gap-2.5">
@@ -57,6 +154,7 @@
             <tr>
               <th class="py-2.5 px-3">Product</th>
               <th class="py-2.5 px-3 text-right">Requested Qty</th>
+              <th class="py-2.5 px-3">Note</th>
               <th class="py-2.5 px-3 text-right">Unit Rate</th>
               <th class="py-2.5 px-3 text-right">Line Total</th>
             </tr>
@@ -65,6 +163,7 @@
             <tr *ngFor="let item of req.items" class="border-t border-slate-100">
               <td class="py-2.5 px-3 font-semibold text-slate-800">{{ item.productName }}</td>
               <td class="py-2.5 px-3 text-right font-bold text-slate-900 tabular-nums">{{ item.requestedQuantity }}</td>
+              <td class="py-2.5 px-3 text-slate-500">{{ item.itemNote || item.note || '—' }}</td>
               <td class="py-2.5 px-3 text-right text-slate-600 tabular-nums">Rs {{ item.unitRate | number:'1.2-2' }}</td>
               <td class="py-2.5 px-3 text-right font-bold text-slate-900 tabular-nums">Rs {{ item.lineTotal | number:'1.2-2' }}</td>
             </tr>

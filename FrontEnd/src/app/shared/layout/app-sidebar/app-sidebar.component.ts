@@ -171,13 +171,15 @@ export class AppSidebarComponent {
         { name: "Categories", path: "/management/categories", icon: ICONS.category },
         { name: "Settings", path: "/management/static-values-catalog", icon: ICONS.settings },
         { name: "Homepage Settings", path: "/management/homepage-static-values-catalog", icon: ICONS.homepage },
-        { name: "Add Advertisement", path: "/management/advertisements", icon: ICONS.premier },
-        { name: "Users", path: "/management/users", icon: ICONS.users }
+        { name: "Add Advertisement", path: "/management/advertisements", icon: ICONS.premier }
       );
     } else if (companyType === 'MANUFACTURER' || companyType === 'WHOLESALER' || companyType === 'DISTRIBUTOR' || companyType === 'DEALER') {
-      // W-Admin / D-Admin / M-Admin sees Users (own company only); Editors do not
+      // W-Admin / D-Admin / M-Admin sees Users (own company only) and Credit Request; Editors do not
       if (role === 'admin') {
-        baseItems.push({ name: "Users", path: "/management/users", icon: ICONS.users });
+        baseItems.push(
+          { name: "Users", path: "/management/users", icon: ICONS.users },
+          { name: "Credit Request", path: "/management/credit-request", icon: ICONS.buyerBids }
+        );
       }
       baseItems.push(
         { name: "Products", path: "/management/products", icon: ICONS.product },
@@ -195,15 +197,17 @@ export class AppSidebarComponent {
           icon: ICONS.salesBoard,
           subItems: [
             { name: "Quotation", path: "/management/quotations" },
-            { name: "Buyers Request", path: "/management/buyers-requests" },
             { name: "Sales Board", path: "/management/SalesBoard" }
           ]
         }
       );
     } else if (companyType === 'RETAILER') {
-      // R-Admin sees Users (own company only); Editors do not
+      // R-Admin sees Users (own company only) and Credit Request; Editors do not
       if (role === 'admin') {
-        baseItems.push({ name: "Users", path: "/management/users", icon: ICONS.users });
+        baseItems.push(
+          { name: "Users", path: "/management/users", icon: ICONS.users },
+          { name: "Credit Request", path: "/management/credit-request", icon: ICONS.buyerBids }
+        );
       }
       baseItems.push(
         { name: "Products", path: "/management/products", icon: ICONS.product },

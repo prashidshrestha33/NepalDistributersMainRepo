@@ -235,6 +235,12 @@ export const routes: Routes = [
             title: 'Credit Requests'
           },
           {
+            path: 'credit-request',
+            component: CreditRequestComponent,
+            canActivate: [AuthRoleGuard],
+            title: 'Request Credits'
+          },
+          {
             path: 'SalesBoard',
             component: SellerKanbanComponent,
             canActivate: [AuthRoleGuard],

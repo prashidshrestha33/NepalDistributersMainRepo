@@ -6,11 +6,12 @@ import Swal from 'sweetalert2';
 
 import { QuotationService } from '../../../../services/management/management.service';
 import { environment } from '../../../../../../environments/environment';
+import { BuyersRequestsComponent } from '../BuyersRequests/buyers-requests.component';
 
 @Component({
   selector: 'app-quotations',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, BuyersRequestsComponent],
   templateUrl: './quotations.component.html',
   styleUrls: ['./quotations.component.css']
 })
@@ -30,9 +31,14 @@ export class QuotationsComponent implements OnInit {
   // --- PRICING EDITOR STATE ---
   selectedRequest: any = null;
   expandedOrderNumber: string | null = null;
+  expandedSentQuoteId: number | null = null;
 
   toggleRequestExpand(req: any) {
     this.expandedOrderNumber = this.expandedOrderNumber === req.orderNumber ? null : req.orderNumber;
+  }
+
+  toggleSentQuoteExpand(q: any) {
+    this.expandedSentQuoteId = this.expandedSentQuoteId === q.quoteId ? null : q.quoteId;
   }
 
   onQuoteQuantityChange(item: any, value: any, inputEl?: HTMLInputElement) {
@@ -55,8 +61,8 @@ export class QuotationsComponent implements OnInit {
   private map: L.Map | undefined;
 
   // --- TABS & HISTORY STATE ---
-  activeTab: 'pending' | 'sent' = 'pending';
-  viewMode: 'list' | 'grid' = 'list';
+  activeTab: 'pending' | 'sent' | 'buyers-requests' = 'pending';
+  viewMode: 'list' | 'grid' | 'table' = 'list';
   sentStatusFilter: 'all' | 'open' | 'approved' | 'rejected' | 'other_approved' = 'all';
   sentQuotations: any[] = [];
   groupedSentQuotations: any[] = [];
@@ -70,13 +76,15 @@ export class QuotationsComponent implements OnInit {
   // ===================================
   // 1. TABS SYSTEM
   // ===================================
-  switchTab(tab: 'pending' | 'sent') {
+  switchTab(tab: 'pending' | 'sent' | 'buyers-requests') {
     this.activeTab = tab;
     this.selectedRequest = null;
     if (tab === 'pending') {
       this.loadRequests();
-    } else {
+    } else if (tab === 'sent') {
       this.loadSentHistory();
+    } else {
+      this.loading = false;
     }
   }
 
@@ -456,9 +464,10 @@ export class QuotationsComponent implements OnInit {
         this.closePricingEditor();
         this.loadRequests(); // Refresh inbox list
       },
-      error: () => {
+      error: (err) => {
         this.submitting = false;
-        Swal.fire('Error', 'Error submitting quotation. Please try again.', 'error');
+        const msg = err?.error?.message || err?.message || 'Error submitting quotation. Please try again.';
+        Swal.fire('Cannot Submit Quotation', msg, 'warning');
       }
     });
   }

@@ -110,7 +110,8 @@
 
           <select *ngIf="editMode"
                   [(ngModel)]="user.status"
-                  class="w-full border rounded px-3 py-2 text-sm">
+                  [disabled]="!canEditRole"
+                  class="w-full border rounded px-3 py-2 text-sm disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed">
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
             <option value="pending">Pending</option>
@@ -124,6 +125,20 @@
                'text-yellow-600': user?.status === 'pending'
              }">
             {{ user?.status }}
+          </p>
+        </div>
+
+        <!-- Role -->
+        <div>
+          <h3 class="text-xs uppercase text-gray-500 mb-1">Role</h3>
+          <select *ngIf="editMode"
+                  [(ngModel)]="user.role"
+                  [disabled]="!canEditRole"
+                  class="w-full px-3 py-2 border rounded-lg text-sm font-semibold text-gray-900 focus:ring-2 focus:ring-green-500 disabled:bg-gray-100 disabled:text-gray-500">
+            <option *ngFor="let r of roleOptions" [value]="r.key">{{ r.label }}</option>
+          </select>
+          <p *ngIf="!editMode" class="font-semibold text-gray-900 text-sm md:text-base">
+            {{ getRoleLabel(user?.role) }}
           </p>
         </div>
 

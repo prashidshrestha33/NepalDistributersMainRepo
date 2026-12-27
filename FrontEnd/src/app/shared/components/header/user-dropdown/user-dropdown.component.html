@@ -38,7 +38,7 @@
               {{ credits !== null ? +credits : '...' }}
             </span>
           </div>
-          <button *ngIf="companyType !== 'ADMIN'" type="button" (click)="openRequestCreditQr()"
+          <button *ngIf="companyType !== 'ADMIN'" type="button" (click)="openRequestCreditModal()"
             class="w-full rounded-lg bg-teal-600 text-white py-1.5 text-xs font-bold hover:bg-teal-700 transition-colors">
             Request Credit
           </button>

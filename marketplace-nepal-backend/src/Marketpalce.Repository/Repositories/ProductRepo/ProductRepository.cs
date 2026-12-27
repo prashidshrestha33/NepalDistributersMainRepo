@@ -971,6 +971,7 @@ namespace Marketpalce.Repository.Repositories.ProductRepo
                     p.Seo_Title AS SeoTitle,
                     p.Seo_Description AS SeoDescription,
                     p.Attributes,
+                    p.Unit,
                     p.Created_By AS CreatedBy,
                     p.Created_At AS CreatedAt,
                     p.ActiveFlag,

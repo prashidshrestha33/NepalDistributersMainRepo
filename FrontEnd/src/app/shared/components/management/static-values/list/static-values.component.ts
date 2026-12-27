@@ -19,6 +19,7 @@ export class StaticValuesComponent implements OnInit {
   items: StaticValue[] = [];
   filteredItems: StaticValue[] = [];
   searchTerm = '';
+  approvalFilter: 'all' | 'approved' | 'pending' | 'rejected' = 'all';
   catalogId: number | null = null;
   loading = false;
   error: string | null = null;
@@ -131,15 +132,25 @@ export class StaticValuesComponent implements OnInit {
   }
 
   onSearch(): void {
-    if (!this.searchTerm.trim()) {
-      this.filteredItems = [...this.items];
-      return;
-    }
     const search = this.searchTerm.toLowerCase().trim();
-    this.filteredItems = this.items.filter(item =>
-      item.staticData?.toLowerCase().includes(search) ||
-      item.staticValueKey?.toLowerCase().includes(search)
-    );
+    this.filteredItems = this.items.filter(item => {
+      const matchesSearch =
+        !search ||
+        item.staticData?.toLowerCase().includes(search) ||
+        item.staticValueKey?.toLowerCase().includes(search);
+
+      if (!matchesSearch) return false;
+      if (!this.requiresApproval || this.approvalFilter === 'all') return true;
+      if (this.approvalFilter === 'approved') return this.isApproved(item);
+      if (this.approvalFilter === 'rejected') return this.isRejected(item);
+      if (this.approvalFilter === 'pending') return !this.isApproved(item) && !this.isRejected(item);
+      return true;
+    });
+  }
+
+  setApprovalFilter(filter: 'all' | 'approved' | 'pending' | 'rejected'): void {
+    this.approvalFilter = filter;
+    this.onSearch();
   }
 
   approveEntry(item: StaticValue): void {

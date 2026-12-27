@@ -227,7 +227,10 @@ export class ApiGatewayService {
       }
     }
     console.error('❌ API Error:', errorMessage, error);
-    return throwError(() => new Error(errorMessage));
+    const errObj: any = new Error(errorMessage);
+    errObj.status = error.status;
+    errObj.error = error.error;
+    return throwError(() => errObj);
   }
 
   // Utility: returns auth headers

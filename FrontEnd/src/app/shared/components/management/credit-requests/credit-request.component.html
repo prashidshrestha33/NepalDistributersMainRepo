@@ -1,11 +1,26 @@
-<div class="min-h-screen bg-slate-50 py-6 px-4">
+<div [ngClass]="isModal ? 'py-1 px-1' : 'min-h-screen bg-slate-50 py-6 px-4'">
   <div class="max-w-lg mx-auto space-y-4">
     <!-- Header -->
-    <div class="rounded-2xl bg-slate-900 text-white p-5 shadow-md">
-      <h1 class="text-lg font-bold">Request Credits</h1>
-      <p *ngIf="userName || userEmail" class="text-xs text-slate-300 mt-1">
-        {{ userName }} <span *ngIf="userEmail">({{ userEmail }})</span>
-      </p>
+    <div class="rounded-2xl bg-slate-900 text-white p-5 shadow-md flex items-start justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-bold">Request Credits</h1>
+        <p *ngIf="userName || userEmail" class="text-xs text-slate-300 mt-1">
+          {{ userName }} <span *ngIf="userEmail">({{ userEmail }})</span>
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" (click)="triggerOpenInMobile()"
+          class="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 px-3 py-1.5 text-xs font-bold text-white transition-colors">
+          <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+          </svg>
+          Open in Mobile
+        </button>
+        <button *ngIf="isModal" type="button" (click)="close.emit()"
+          class="rounded-xl bg-white/10 hover:bg-white/20 px-2.5 py-1.5 text-xs font-bold text-white transition-colors">
+          ✕
+        </button>
+      </div>
     </div>
 
     <div *ngIf="loading" class="rounded-2xl bg-white p-8 text-center text-xs text-slate-500 border border-slate-200">
@@ -16,11 +31,22 @@
       <!-- Section 1: Fpay QR -->
       <div class="rounded-2xl bg-white p-5 border border-slate-200 shadow-xs text-center space-y-3">
         <div class="text-xs font-bold uppercase tracking-wider text-slate-500">1. Fpay QR</div>
-        <div *ngIf="qrImage; else noQr" class="inline-block rounded-xl border border-slate-200 p-2 bg-slate-50">
-          <img [src]="getQrImageUrl()" alt="Fpay QR" class="max-h-60 mx-auto object-contain rounded-lg" />
+        <div *ngIf="qrImage && !qrImageError; else noQr" class="flex flex-col items-center gap-3">
+          <div class="inline-block rounded-xl border border-slate-200 p-2 bg-slate-50">
+            <img [src]="getQrImageUrl()" (error)="qrImageError = true" alt="Fpay QR" class="max-h-60 mx-auto object-contain rounded-lg" />
+          </div>
+          <button type="button" (click)="downloadQrImage()"
+            class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 shadow-2xs transition-colors">
+            <svg class="h-4 w-4 text-teal-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            Download QR Image
+          </button>
         </div>
         <ng-template #noQr>
-          <p class="text-xs text-amber-600 font-medium py-4">QR image not configured yet by Admin.</p>
+          <p class="text-xs text-amber-600 font-medium py-4">
+            {{ qrImageError ? 'QR image file is missing on the server. Please ask Admin to re-upload it.' : 'QR image not configured yet by Admin.' }}
+          </p>
         </ng-template>
       </div>
 

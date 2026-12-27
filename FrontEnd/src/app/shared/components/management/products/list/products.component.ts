@@ -32,7 +32,7 @@ export class ProductsComponent implements OnInit {
   products: Product[] = [];
   filteredProducts: Product[] = [];
   showApproveModal = false;
-  approveProductData: (Product & { categoryName?: string; brandName?: string }) | null = null;
+  approveProductData: (Product & { categoryName?: string; brandName?: string; manufacturerName?: string }) | null = null;
   approveStatus: string = 'Pending';
   users: Users[] = [];
   searchTerm = '';
@@ -470,11 +470,12 @@ loadBrandStaticValues(): void {
   // Approve / remove product
   // ----------------------
 approveProduct(product: Product) {
-  // Prepare data for the modal
+  const manu = ((this as any).sidebar?.topManufacturers || []).find((m: any) => Number(m.id ?? m.staticId) === Number(product.manufacturerId));
   this.approveProductData = {
     ...product,
     categoryName: this.getCategoryName(product.categoryId),
     brandName: this.getBrandName(product.brandId),
+    manufacturerName: (product as any).manufacturerName || manu?.name || manu?.staticValueKey || 'N/A'
   };
   this.approveStatus = product.status || 'Pending';
   this.showApproveModal = true;
@@ -583,6 +584,7 @@ onApproveSave(event: { status: string; reason?: string; email?: string }, approv
       if (err?.status === 409 && err?.error?.requiresStaticApproval) {
         const items: any[] = err.error.unapprovedItems || [];
         const listText = items.map(i => `${i.type}: "${i.value}"`).join(', ');
+        this.showApproveModal = false;
         Swal.fire({
           title: 'Unapproved Lookup Value(s)',
           html: `<p style="font-size:13px;color:#475569;">There is a new added value: <strong>${listText}</strong>.</p>
@@ -602,7 +604,7 @@ onApproveSave(event: { status: string; reason?: string; email?: string }, approv
         return;
       }
       console.error('Error updating product status:', err);
-      this.showSnackbar('Operation failed', 'error');
+      this.showSnackbar(err?.error?.details || err?.error?.message || 'Operation failed', 'error');
     },
   });
 }

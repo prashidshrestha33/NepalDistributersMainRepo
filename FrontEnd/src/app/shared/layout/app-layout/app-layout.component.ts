@@ -23,7 +23,8 @@ import { RegisterUserlinkPopupComponent } from '../../components/CustomComponent
 import { BreadcrumbComponent } from '../../components/common/page-breadcrumb/breadcrumb.component';
 // Services
 import { UiService, StatusPopupState } from '../../../ui.service';
-import { NotificationSettingsPopupComponent } from '../../components/CustomComponents/NotificationSettingsPopup/notification-settings-popup.component'; 
+import { NotificationSettingsPopupComponent } from '../../components/CustomComponents/NotificationSettingsPopup/notification-settings-popup.component';
+import { CreditRequestComponent } from '../../components/management/credit-requests/credit-request.component';
 
 @Component({
   selector: 'app-layout',
@@ -41,7 +42,8 @@ import { NotificationSettingsPopupComponent } from '../../components/CustomCompo
     UserProfilePopupComponent,
     RegisterUserlinkPopupComponent,
     BreadcrumbComponent,
-    NotificationSettingsPopupComponent
+    NotificationSettingsPopupComponent,
+    CreditRequestComponent
   ],
   templateUrl: './app-layout.component.html',
   styleUrls: ['./app-layout.component.css']

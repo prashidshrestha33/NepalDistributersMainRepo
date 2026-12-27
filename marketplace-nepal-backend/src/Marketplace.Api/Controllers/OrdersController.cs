@@ -15,9 +15,50 @@ namespace Marketplace.Api.Controllers
     public class OrdersController : ControllerBase
     {
         private readonly IOrderService _orderService;
-        public OrdersController(IOrderService orderService)
+        private readonly IDbConnection _db;
+        public OrdersController(IOrderService orderService, IDbConnection db)
         {
             _orderService = orderService;
+            _db = db;
+        }
+
+        private async Task<(int SellerRequired, int BuyerRequired)> GetCreditRequirementsAsync()
+        {
+            int sellerCredit = 1;
+            int buyerCredit = 1;
+            var creditConfigs = await _db.QueryAsync<(string StaticValueKey, string StaticDesc)>(
+                "SELECT ISNULL(static_value, '') AS StaticValueKey, ISNULL(Static_desc, '') AS StaticDesc FROM dbo.static_value WHERE Catalog_id = 6");
+            foreach (var cfg in creditConfigs)
+            {
+                var desc = cfg.StaticDesc.Trim().ToLowerInvariant();
+                if ((desc.Contains("credit per order seller") || desc.Contains("cradit per order seller")) && int.TryParse(cfg.StaticValueKey, out var sc))
+                    sellerCredit = sc;
+                else if ((desc.Contains("credit per order buyer") || desc.Contains("cradit per order buyer")) && int.TryParse(cfg.StaticValueKey, out var bc))
+                    buyerCredit = bc;
+            }
+            return (Math.Max(1, sellerCredit), Math.Max(1, buyerCredit));
+        }
+
+        private async Task<string?> ValidateCreditsAsync(long? sellerCompanyId, long? buyerCompanyId)
+        {
+            var (sellerReq, buyerReq) = await GetCreditRequirementsAsync();
+            if (buyerCompanyId.HasValue && buyerCompanyId.Value > 0)
+            {
+                var buyerCredits = await _db.ExecuteScalarAsync<int>(
+                    "SELECT ISNULL(credits, 0) FROM dbo.companies WHERE id = @Id",
+                    new { Id = buyerCompanyId.Value });
+                if (buyerCredits < buyerReq)
+                    return $"Insufficient buyer credits. At least {buyerReq} credit(s) required (current balance: {buyerCredits}).";
+            }
+            if (sellerCompanyId.HasValue && sellerCompanyId.Value > 0)
+            {
+                var sellerCredits = await _db.ExecuteScalarAsync<int>(
+                    "SELECT ISNULL(credits, 0) FROM dbo.companies WHERE id = @Id",
+                    new { Id = sellerCompanyId.Value });
+                if (sellerCredits < sellerReq)
+                    return $"Insufficient seller credits. At least {sellerReq} credit(s) required (current balance: {sellerCredits}).";
+            }
+            return null;
         }
         [HttpGet]
         [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
@@ -129,6 +170,10 @@ namespace Marketplace.Api.Controllers
                 if (req == null || req.Items == null || !req.Items.Any())
                     return BadRequest("Invalid bulk quote data. You must select at least one item.");
 
+                var creditError = await ValidateCreditsAsync(req.QuotedBy, null);
+                if (creditError != null)
+                    return BadRequest(new { success = false, message = creditError });
+
                 await _orderService.SubmitBulkQuoteAsync(req);
 
                 return Ok(new { success = true, message = "Bulk Quotation Sent Successfully!" });
@@ -173,6 +218,12 @@ namespace Marketplace.Api.Controllers
         {
             try
             {
+                var sellerId = await _db.ExecuteScalarAsync<long?>(
+                    "SELECT CAST(quoted_by AS BIGINT) FROM dbo.quotes WHERE id = @QuoteId",
+                    new { QuoteId = quoteId });
+                var creditError = await ValidateCreditsAsync(sellerId, buyerCompanyId);
+                if (creditError != null)
+                    return BadRequest(new { success = false, message = creditError });
 
                 await _orderService.ApproveQuoteAsync(quoteId, buyerCompanyId);
                 return Ok(new { success = true });
@@ -307,6 +358,13 @@ namespace Marketplace.Api.Controllers
             try
             {
                 long sellerCompanyId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id"));
+                var reqBuyerId = await _db.ExecuteScalarAsync<long?>(
+                    "SELECT buyer_company_id FROM dbo.buyer_custom_requests WHERE id = @RequestId",
+                    new { RequestId = requestId });
+                var creditError = await ValidateCreditsAsync(sellerCompanyId, reqBuyerId);
+                if (creditError != null)
+                    return BadRequest(new { success = false, message = creditError });
+
                 var status = await _orderService.ApproveBuyerCustomRequestAsync(requestId, sellerCompanyId, payload?.DeliveryCharge, payload?.ExpectedItems);
                 if (string.IsNullOrEmpty(status)) return NotFound(new { success = false, message = "Request not found." });
                 if (status == "stale")
@@ -351,6 +409,13 @@ namespace Marketplace.Api.Controllers
             try
             {
                 long buyerCompanyId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id"));
+                var reqSellerId = await _db.ExecuteScalarAsync<long?>(
+                    "SELECT seller_company_id FROM dbo.buyer_custom_requests WHERE id = @RequestId",
+                    new { RequestId = requestId });
+                var creditError = await ValidateCreditsAsync(reqSellerId, buyerCompanyId);
+                if (creditError != null)
+                    return BadRequest(new { success = false, message = creditError });
+
                 var ok = await _orderService.BuyerApproveCustomRequestAsync(requestId, buyerCompanyId);
                 if (!ok) return NotFound(new { success = false, message = "Pending request not found." });
                 return Ok(new { success = true, message = "Request approved and order confirmed." });

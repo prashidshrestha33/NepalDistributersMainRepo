@@ -8,6 +8,11 @@ import Swal from 'sweetalert2';
 import { OrderService } from '../../../../services/management/management.service';
 import { CompanyService } from '../../../../services/management/company.service';
 import { ProductListPopupComponent } from '../../../CustomComponents/ProductList/product-list-popup.component';
+import {
+  NEPAL_DEFAULT_COORDS,
+  reverseGeocodeNepal,
+  searchNepalLocation
+} from '../../../../utils/nepal-location.util';
 
 @Component({
   selector: 'app-order-form',
@@ -271,18 +276,15 @@ export class OrderFormComponent implements OnInit, AfterViewInit {
     if (this.deliveryType === 'default') return;
     const query = this.mapSearchQuery;
     if (!query || query.trim() === '') return;
-    
+
     this.isSearchingMap = true;
-    
+
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`;
-      const response = await fetch(url);
-      const data = await response.json();
-      
-      if (data && data.length > 0) {
-        const lat = parseFloat(data[0].lat);
-        const lon = parseFloat(data[0].lon);
-        
+      const result = await searchNepalLocation(query.trim());
+      if (result) {
+        const lat = result.lat;
+        const lon = result.lng;
+
         // Sync main inline map
         if (this.map && this.marker) {
           this.map.setView([lat, lon], 14);
@@ -297,42 +299,49 @@ export class OrderFormComponent implements OnInit, AfterViewInit {
           google_map_location: `${lat.toFixed(5)}, ${lon.toFixed(5)}`
         });
         this.reverseGeocode(lat, lon);
-      } else {
-        alert('Location not found. Try a different search term or city.');
       }
     } catch (error) {
       console.error('Error searching location:', error);
-      alert('Error connecting to map search.');
     } finally {
       this.isSearchingMap = false;
     }
   }
 
+  private lastValidCoords: { lat: number; lng: number } = { ...NEPAL_DEFAULT_COORDS };
+
   async reverseGeocode(lat: number, lng: number) {
     try {
-      const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`;
-      const response = await fetch(url, {
-        headers: {
-          'Accept-Language': 'en'
+      const result = await reverseGeocodeNepal(lat, lng);
+      if (!result.insideNepal) {
+        const fallback = this.lastValidCoords || NEPAL_DEFAULT_COORDS;
+        this.form.patchValue({
+          google_map_location: `${fallback.lat.toFixed(5)}, ${fallback.lng.toFixed(5)}`
+        });
+        if (this.map && this.marker) {
+          this.map.setView([fallback.lat, fallback.lng], 14);
+          this.marker.setLatLng([fallback.lat, fallback.lng]);
         }
-      });
-      const data = await response.json();
-      if (data && data.address) {
-        const addr = data.address;
-        // Extract place name (suburb, neighborhood, road, or amenity)
+        if (this.fullscreenMap && this.fullscreenMarker) {
+          this.fullscreenMap.setView([fallback.lat, fallback.lng], 14);
+          this.fullscreenMarker.setLatLng([fallback.lat, fallback.lng]);
+        }
+        return;
+      }
+
+      this.lastValidCoords = { lat, lng };
+      if (result.address) {
+        const addr = result.address;
         const place = addr.suburb || addr.neighbourhood || addr.road || addr.amenity || addr.village || addr.hamlet || '';
-        // Extract city (city, town, municipality, or county)
         const city = addr.city || addr.town || addr.municipality || addr.county || '';
-        // Extract country
         const country = addr.country || '';
-        
+
         const shortAddress = [place, city, country]
           .map(str => str.trim())
           .filter(str => str.length > 0)
           .join(', ');
 
         this.form.patchValue({
-          shippingAddress: shortAddress || data.display_name
+          shippingAddress: shortAddress || result.displayName
         });
       }
     } catch (error) {

@@ -191,7 +191,7 @@ export class CompanyService {
 
   getCreditHistory(companyId: number, limit?: number): Observable<any> {
     const query = limit ? `?limit=${limit}` : '';
-    return this.http.get<any>(`${this.apiUrl}/${companyId}/credit-history${query}`);
+    return this.apiGateway.get<any>(`/api/Companies/${companyId}/credit-history${query}`, { requiresAuth: true });
   }
 
 

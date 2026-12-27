@@ -42,8 +42,11 @@
           <div class="search-location-group" style="display: flex; gap: 8px;">
             <input type="text" [(ngModel)]="mapSearchQuery" [ngModelOptions]="{standalone: true}" class="form-control map-search" 
                    placeholder="Search location..." style="flex: 1;" (keyup.enter)="searchLocation()">
-            <button type="button" class="btn-search-map" (click)="searchLocation()" [disabled]="isSearchingMap" style="white-space: nowrap; padding: 0 16px; background-color: #3b82f6; color: white; border-radius: 6px;">
-               {{ isSearchingMap ? '...' : 'Locate' }}
+            <button type="button" class="btn-search-map" (click)="searchLocation()" [disabled]="isSearchingMap" title="Search location" style="display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; padding: 0 12px; background-color: #3b82f6; color: white; border-radius: 6px;">
+               <svg *ngIf="!isSearchingMap" style="width: 16px; height: 16px;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+               </svg>
+               <span *ngIf="isSearchingMap">...</span>
             </button>
           </div>
         </div>
@@ -171,13 +174,16 @@
           <input type="text" [(ngModel)]="mapSearchQuery" placeholder="Search location..."
                  (keyup.enter)="searchLocation()"
                  style="padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; width: 260px;">
-          <button type="button" (click)="searchLocation()" [disabled]="isSearchingMap"
-                  style="padding: 8px 16px; background: #2563eb; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer;">
-            {{ isSearchingMap ? '...' : 'Locate' }}
+          <button type="button" (click)="searchLocation()" [disabled]="isSearchingMap" title="Search location"
+                  style="display: inline-flex; align-items: center; justify-content: center; padding: 8px 12px; background: #2563eb; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer;">
+            <svg *ngIf="!isSearchingMap" style="width: 16px; height: 16px;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <span *ngIf="isSearchingMap">...</span>
           </button>
         </div>
         <button type="button" class="btn-close-fullscreen" (click)="toggleMapExpand()">
-          ✕ Close
+          Save &amp; Close
         </button>
       </div>
     </div>

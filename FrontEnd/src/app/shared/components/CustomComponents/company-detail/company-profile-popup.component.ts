@@ -13,6 +13,11 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import {
+  NEPAL_DEFAULT_COORDS,
+  reverseGeocodeNepal,
+  searchNepalLocation
+} from '../../../utils/nepal-location.util';
 
 import { UiService } from '../../../../ui.service';
 import { CompanyService, company, Category } from '../../../services/management/company.service';
@@ -54,6 +59,7 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
   selectedCategoryIds: number[] = [];
   isAuthorizedToEditCategories = false;
   isAdminUser = false;
+  canEditProfile = false;
 
   creditHistoryTop10: any[] = [];
   fullCreditHistory: any[] = [];
@@ -68,13 +74,19 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
   /* ---------------------- MAP ---------------------- */
 
   @ViewChild('companyMapDiv') mapContainer!: ElementRef<HTMLDivElement>;
+  @ViewChild('expandedCompanyMapDiv') expandedMapContainer!: ElementRef<HTMLDivElement>;
 
   private map: any;
   private marker: any;
+  private expandedMap: any;
+  private expandedMarker: any;
   private leaflet: any;
   private mapInitialized = false;
 
   private newLatLng: { lat: number; lng: number } | null = null;
+  mapSearchQuery = '';
+  isSearchingMap = false;
+  isMapExpanded = false;
 
   /* ---------------------- CONSTRUCTOR ---------------------- */
 
@@ -114,7 +126,7 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
       next: res => {
         this.company = { ...res };
         this.loading = false;
-        this.selectedCompanyType = this.company.companyType || null;
+        this.syncSelectedCompanyType();
         this.selectedCategoryIds = this.company.assignedCategoryIds || [];
         this.updateDisabledCategories();
         if (
@@ -158,7 +170,8 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
   loadCompanyTypes() {
     this.companyService.getCompanyTypes().subscribe({
       next: (data) => {
-        this.companyTypes = data;
+        this.companyTypes = data || [];
+        this.syncSelectedCompanyType();
       },
       error: (err) => {
         console.error('Error loading company types', err);
@@ -166,9 +179,43 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
     });
   }
 
+  private syncSelectedCompanyType(): void {
+    const raw = (this.company?.companyType || '').trim();
+    if (!raw) {
+      this.selectedCompanyType = null;
+      return;
+    }
+    const matched = (this.companyTypes || []).find(
+      t => (t.staticValueKey || '').trim().toLowerCase() === raw.toLowerCase()
+    );
+    this.selectedCompanyType = matched ? matched.staticValueKey : raw;
+  }
+
   cancelEdit(): void {
     this.editMode = false;
+    this.isMapExpanded = false;
+    this.destroyMaps();
     this.loadCompany();
+  }
+
+  private destroyMaps(): void {
+    try {
+      if (this.expandedMap) {
+        this.expandedMap.off();
+        this.expandedMap.remove();
+        this.expandedMap = null;
+        this.expandedMarker = null;
+      }
+    } catch { }
+    try {
+      if (this.map) {
+        this.map.off();
+        this.map.remove();
+        this.map = null;
+        this.marker = null;
+      }
+    } catch { }
+    this.mapInitialized = false;
   }
 
   /* ---------------------- SAVE COMPANY ---------------------- */
@@ -220,7 +267,8 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
       error: err => {
         this.uploading = false;
         console.error(err);
-        this.ui.showStatus('Update failed', 'error');
+        const msg = err?.error?.details || err?.error?.message || err?.error?.error || err?.message || 'Update failed';
+        this.ui.showStatus(msg, 'error');
       }
     });
   }
@@ -357,12 +405,14 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
       const p = this.marker.getLatLng();
 
       this.ngZone.run(() => {
-        this.newLatLng = { lat: p.lat, lng: p.lng };
+        this.moveMarker(p.lat, p.lng, true);
       });
     });
 
     this.map.on('click', (e: any) => {
-      this.moveMarker(e.latlng.lat, e.latlng.lng);
+      this.ngZone.run(() => {
+        this.moveMarker(e.latlng.lat, e.latlng.lng, true);
+      });
     });
 
     setTimeout(() => {
@@ -374,11 +424,113 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
     this.mapInitialized = true;
   }
 
-  private moveMarker(lat: number, lng: number): void {
-    if (!this.marker) return;
-
-    this.marker.setLatLng([lat, lng]);
+  private moveMarker(lat: number, lng: number, reverseGeocode = false): void {
+    const prev = this.newLatLng;
     this.newLatLng = { lat, lng };
+    if (this.marker) {
+      this.marker.setLatLng([lat, lng]);
+    }
+    if (this.expandedMarker) {
+      this.expandedMarker.setLatLng([lat, lng]);
+    }
+    if (reverseGeocode) {
+      this.reverseGeocodeLocation(lat, lng, prev);
+    }
+  }
+
+  private async reverseGeocodeLocation(lat: number, lng: number, prev?: { lat: number; lng: number } | null): Promise<void> {
+    const result = await reverseGeocodeNepal(lat, lng);
+    if (!result.insideNepal) {
+      const fallback = prev || NEPAL_DEFAULT_COORDS;
+      this.ngZone.run(() => {
+        this.newLatLng = { ...fallback };
+        if (this.marker) this.marker.setLatLng([fallback.lat, fallback.lng]);
+        if (this.expandedMarker) this.expandedMarker.setLatLng([fallback.lat, fallback.lng]);
+        if (this.map) this.map.setView([fallback.lat, fallback.lng], 15);
+        if (this.expandedMap) this.expandedMap.setView([fallback.lat, fallback.lng], 15);
+      });
+      return;
+    }
+    if (result.displayName && this.company) {
+      this.ngZone.run(() => {
+        if (this.company) {
+          this.company.location = result.displayName!;
+        }
+      });
+    }
+  }
+
+  async searchLocation(): Promise<void> {
+    const q = (this.mapSearchQuery || '').trim();
+    if (!q) return;
+    this.isSearchingMap = true;
+    try {
+      const result = await searchNepalLocation(q);
+      if (result) {
+        this.moveMarker(result.lat, result.lng, false);
+        if (this.company && result.displayName) {
+          this.company.location = result.displayName;
+        }
+        if (this.map) this.map.setView([result.lat, result.lng], 15);
+        if (this.expandedMap) this.expandedMap.setView([result.lat, result.lng], 15);
+      }
+    } catch (err) {
+      console.error('Location search failed', err);
+    } finally {
+      this.isSearchingMap = false;
+    }
+  }
+
+  toggleMapExpand(): void {
+    this.isMapExpanded = !this.isMapExpanded;
+    if (this.isMapExpanded) {
+      setTimeout(() => this.initExpandedLeaflet(), 50);
+    } else {
+      try {
+        if (this.expandedMap) {
+          this.expandedMap.off();
+          this.expandedMap.remove();
+          this.expandedMap = null;
+          this.expandedMarker = null;
+        }
+      } catch { }
+      if (this.map && this.newLatLng) {
+        this.map.setView([this.newLatLng.lat, this.newLatLng.lng], this.map.getZoom() || 15);
+        if (this.marker) this.marker.setLatLng([this.newLatLng.lat, this.newLatLng.lng]);
+        setTimeout(() => { try { this.map.invalidateSize(); } catch { } }, 50);
+      }
+    }
+  }
+
+  private async initExpandedLeaflet(): Promise<void> {
+    const container = this.expandedMapContainer?.nativeElement;
+    if (!container) return;
+    if (!this.leaflet) {
+      try {
+        const Lmod = await import('leaflet');
+        this.leaflet = Lmod.default || Lmod;
+      } catch {
+        await this.loadLeafletFromCDN();
+        this.leaflet = (window as any).L;
+      }
+    }
+    const L = this.leaflet;
+    const coords = this.newLatLng || { lat: 27.7172, lng: 85.324 };
+
+    this.expandedMap = L.map(container, { center: [coords.lat, coords.lng], zoom: 15 });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(this.expandedMap);
+
+    this.expandedMarker = L.marker([coords.lat, coords.lng], { draggable: true }).addTo(this.expandedMap);
+    this.expandedMarker.on('dragend', () => {
+      const p = this.expandedMarker.getLatLng();
+      this.ngZone.run(() => this.moveMarker(p.lat, p.lng, true));
+    });
+    this.expandedMap.on('click', (e: any) => {
+      this.ngZone.run(() => this.moveMarker(e.latlng.lat, e.latlng.lng, true));
+    });
+    setTimeout(() => { try { this.expandedMap.invalidateSize(); } catch { } }, 100);
   }
 
   private loadLeafletFromCDN(): Promise<void> {
@@ -443,6 +595,10 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
 
         const cType = (claims['company_type'] || claims['companyType'] || '').toString().toUpperCase();
         this.isAdminUser = cType === 'ADMIN' || roles.some(r => r.toLowerCase() === 'sadmin');
+        this.canEditProfile = this.isAdminUser || roles.some(r => {
+          const rLower = r.toLowerCase();
+          return rLower === 'admin' || rLower === 'cadmin' || rLower.startsWith('admin_') || rLower.startsWith('cadmin_');
+        });
         
         this.isAuthorizedToEditCategories = roles.some(r => {
           const rLower = r.toLowerCase();
@@ -544,7 +700,8 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
     if (!this.companyId) return;
     this.companyService.getCreditHistory(this.companyId, 10).subscribe({
       next: (res: any) => {
-        this.creditHistoryTop10 = res?.data || [];
+        const list = res?.result?.data ?? res?.data ?? res?.result ?? res;
+        this.creditHistoryTop10 = Array.isArray(list) ? list : [];
       },
       error: () => {
         this.creditHistoryTop10 = [];
@@ -558,7 +715,8 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
     this.loadingFullCreditHistory = true;
     this.companyService.getCreditHistory(this.companyId).subscribe({
       next: (res: any) => {
-        this.fullCreditHistory = res?.data || [];
+        const list = res?.result?.data ?? res?.data ?? res?.result ?? res;
+        this.fullCreditHistory = Array.isArray(list) ? list : [];
         this.loadingFullCreditHistory = false;
       },
       error: () => {

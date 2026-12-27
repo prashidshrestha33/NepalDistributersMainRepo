@@ -14,7 +14,7 @@ import { QuotationService, OrderService } from '../../../../services/management/
 })
 export class BuyerBidsComponent implements OnInit {
   activeTab: 'my-orders' | 'inbox' | 'seller-requests' | 'history' = 'my-orders';
-  viewMode: 'list' | 'grid' = 'list';
+  viewMode: 'list' | 'grid' | 'table' = 'list';
 
   // Company orders list
   myOrders: any[] = [];
@@ -34,6 +34,7 @@ export class BuyerBidsComponent implements OnInit {
 
   // Track which order card is expanded (by orderId)
   expandedOrderId: number | null = null;
+  expandedSellerRequestId: number | null = null;
 
   buyerCompanyId = 0;
 
@@ -41,7 +42,7 @@ export class BuyerBidsComponent implements OnInit {
     private mgtService: QuotationService,
     private orderService: OrderService,
     private router: Router
-  ) {}
+  ) { }
 
   ngOnInit() {
     const tokenString = localStorage.getItem('userClaims') || sessionStorage.getItem('userClaims');
@@ -71,10 +72,10 @@ export class BuyerBidsComponent implements OnInit {
         const data = res.data || res.result || res;
 
         // Handle both PascalCase (C# default) and camelCase serialization
-        const inboxRows: any[]   = data?.inbox   || data?.Inbox   || [];
-        const historyRows: any[] = data?.history  || data?.History || [];
+        const inboxRows: any[] = data?.inbox || data?.Inbox || [];
+        const historyRows: any[] = data?.history || data?.History || [];
 
-        this.inboxOrders   = this.groupRowsByOrder(inboxRows);
+        this.inboxOrders = this.groupRowsByOrder(inboxRows);
         this.historyOrders = this.groupRowsByOrder(historyRows);
 
         // Auto-expand first order
@@ -265,7 +266,31 @@ export class BuyerBidsComponent implements OnInit {
     return itemsSum + (Number(quote.deliveryCharge) || 0);
   }
 
+  getPendingCustomRequest(quoteId: number): any | null {
+    return this.sellerRequests.find(
+      r => Number(r.quoteId) === Number(quoteId) && r.status === 'pending_seller_approval'
+    ) || null;
+  }
+
+  hasUnchangedPendingRequest(quote: any): boolean {
+    const pending = this.getPendingCustomRequest(quote.quoteId);
+    if (!pending) return false;
+    const selected = (quote.items || [])
+      .filter((i: any) => i.selected)
+      .map((i: any) => `${Number(i.productId)}:${Number(i.customQuantity)}`)
+      .sort();
+    const existing = (pending.items || [])
+      .map((i: any) => `${Number(i.productId)}:${Number(i.requestedQuantity)}`)
+      .sort();
+    if (selected.length !== existing.length) return false;
+    return selected.every((val: string, idx: number) => val === existing[idx]);
+  }
+
+  submittingRequestQuoteId: number | null = null;
+
   async acceptOrRequestQuote(quote: any, orderId: number) {
+    if (this.submittingRequestQuoteId === quote.quoteId) return;
+
     const selectedItems = (quote.items || []).filter((i: any) => i.selected);
     if (selectedItems.length === 0) {
       this.errorMessage = 'Please select at least one product.';
@@ -274,6 +299,16 @@ export class BuyerBidsComponent implements OnInit {
 
     if (!this.isCustomQuoteSelection(quote)) {
       this.approveQuote(quote.quoteId, orderId);
+      return;
+    }
+
+    if (this.hasUnchangedPendingRequest(quote)) {
+      Swal.fire({
+        title: 'Already Sent',
+        text: 'This exact request is already in Seller Requests awaiting seller action. Change quantity or items to update it.',
+        icon: 'info',
+        confirmButtonColor: '#0d9488'
+      });
       return;
     }
 
@@ -310,16 +345,22 @@ export class BuyerBidsComponent implements OnInit {
       }))
     };
 
+    this.submittingRequestQuoteId = quote.quoteId;
     this.mgtService.submitBuyerCustomRequest(payload).subscribe({
       next: (res: any) => {
+        this.submittingRequestQuoteId = null;
+        this.loadDashboard();
         Swal.fire({
           title: res?.outcome === 'updated' ? 'Request Updated!' : 'Sent!',
           text: res?.message || 'Custom request sent to the seller for approval.',
           icon: 'success',
           confirmButtonColor: '#0d9488'
+        }).then(() => {
+          this.switchTab('seller-requests');
         });
       },
       error: (err) => {
+        this.submittingRequestQuoteId = null;
         console.error(err);
         const msg = err?.error?.message || 'Failed to send custom request. Please try again.';
         Swal.fire({
@@ -334,6 +375,10 @@ export class BuyerBidsComponent implements OnInit {
 
   toggleOrder(orderId: number) {
     this.expandedOrderId = this.expandedOrderId === orderId ? null : orderId;
+  }
+
+  toggleSellerRequest(requestId: number) {
+    this.expandedSellerRequestId = this.expandedSellerRequestId === requestId ? null : requestId;
   }
 
   toggleMyOrder(orderId: number) {
@@ -398,7 +443,7 @@ export class BuyerBidsComponent implements OnInit {
     if (!confirmRes.isConfirmed) return;
     this.successMessage = null;
     this.errorMessage = null;
-    
+
     this.mgtService.approveQuote(quoteId, this.buyerCompanyId).subscribe({
       next: () => {
         this.loadDashboard();
@@ -414,7 +459,8 @@ export class BuyerBidsComponent implements OnInit {
       },
       error: (err) => {
         console.error(err);
-        Swal.fire('Error', 'Failed to approve quote. Please try again.', 'error');
+        const msg = err?.error?.message || err?.message || 'Failed to approve quote. Please try again.';
+        Swal.fire('Cannot Accept', msg, 'warning');
       }
     });
   }

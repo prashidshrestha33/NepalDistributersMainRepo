@@ -46,7 +46,7 @@
           [ngClass]="approvalFilter === 'waiting' ? 'border-amber-500 bg-amber-50 ring-2 ring-amber-500/20' : 'border-slate-200 bg-white hover:border-amber-300'"
           class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold text-slate-700 shadow-theme-xs transition-all cursor-pointer">
           <span class="h-2 w-2 rounded-full bg-amber-500"></span>
-          Waiting: <strong class="tabular-nums text-slate-900">{{ stats.waitingApprovalCount | number:'2.0-0' }}</strong>
+          Pending: <strong class="tabular-nums text-slate-900">{{ stats.waitingApprovalCount | number:'2.0-0' }}</strong>
         </button>
         <button type="button" (click)="filterByApprovalPill('rejected')"
           [ngClass]="approvalFilter === 'rejected' ? 'border-rose-500 bg-rose-50 ring-2 ring-rose-500/20' : 'border-slate-200 bg-white hover:border-rose-300'"

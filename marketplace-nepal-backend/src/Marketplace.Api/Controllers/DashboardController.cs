@@ -15,36 +15,10 @@ namespace Marketplace.Api.Controllers
     public class DashboardController : ControllerBase
     {
         private readonly IDbConnection _db;
-        private static bool _visitsTableChecked = false;
 
         public DashboardController(IDbConnection db)
         {
             _db = db;
-        }
-
-        private async Task EnsureSiteVisitsTableAsync()
-        {
-            if (_visitsTableChecked) return;
-            try
-            {
-                const string ddl = @"
-                    IF OBJECT_ID('dbo.site_visits', 'U') IS NULL
-                    BEGIN
-                        CREATE TABLE dbo.site_visits (
-                            id BIGINT IDENTITY(1,1) PRIMARY KEY,
-                            page_path NVARCHAR(255) NULL,
-                            visitor_ip NVARCHAR(100) NULL,
-                            user_id BIGINT NULL,
-                            visited_at DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME()
-                        );
-                    END";
-                await _db.ExecuteAsync(ddl);
-                _visitsTableChecked = true;
-            }
-            catch
-            {
-                // Ignore if permissions prevent DDL
-            }
         }
 
         public class TrackVisitDto
@@ -56,7 +30,6 @@ namespace Marketplace.Api.Controllers
         [AllowAnonymous]
         public async Task<IActionResult> TrackVisit([FromBody] TrackVisitDto? body)
         {
-            await EnsureSiteVisitsTableAsync();
             try
             {
                 var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -79,7 +52,6 @@ namespace Marketplace.Api.Controllers
         [Authorize]
         public async Task<IActionResult> GetSummary()
         {
-            await EnsureSiteVisitsTableAsync();
 
             var roles = User.Claims
                 .Where(c => c.Type == ClaimTypes.Role)

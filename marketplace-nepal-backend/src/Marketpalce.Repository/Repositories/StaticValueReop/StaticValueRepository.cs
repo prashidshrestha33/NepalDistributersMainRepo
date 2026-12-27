@@ -13,44 +13,15 @@ namespace Marketpalce.Repository.Repositories.StaticValueReop
     public class StaticValueRepository : IStaticValueRepository
     {
         private readonly IDbConnection _db;
-        private static bool _approveColumnChecked = false;
 
         public StaticValueRepository(IDbConnection db)
         {
             _db = db;
         }
 
-        private async Task EnsureApproveColumnAsync()
-        {
-            if (_approveColumnChecked) return;
-            try
-            {
-                const string ensureSql = @"
-                    IF COL_LENGTH('dbo.static_value', 'approve_fg') IS NULL
-                    BEGIN
-                        ALTER TABLE dbo.static_value ADD approve_fg VARCHAR(1) NULL;
-                    END
-                    IF COL_LENGTH('dbo.static_value', 'Static_desc') IS NULL
-                    BEGIN
-                        ALTER TABLE dbo.static_value ADD Static_desc NVARCHAR(500) NULL;
-                    END
-                    IF COL_LENGTH('dbo.static_value', 'company_id') IS NULL
-                    BEGIN
-                        ALTER TABLE dbo.static_value ADD company_id BIGINT NULL;
-                    END";
-                await _db.ExecuteAsync(ensureSql);
-                _approveColumnChecked = true;
-            }
-            catch
-            {
-                // Ignore if permissions prevent DDL; queries below still assume column if present
-            }
-        }
-
         // Create
         public async Task<bool> CreateAsync(StaticValue model)
         {
-            await EnsureApproveColumnAsync();
             const string sql = @"
                 INSERT INTO dbo.static_value 
                 (Catalog_id, static_value, static_data, display_order, approve_fg, Static_desc, company_id)
@@ -60,7 +31,6 @@ namespace Marketpalce.Repository.Repositories.StaticValueReop
         }// Read single
         public async Task<StaticValue?> GetSingleAsync(StaticValueFilter model)
         {
-            await EnsureApproveColumnAsync();
             string sql = @"
         SELECT TOP 1 
             s.static_id AS StaticId,
@@ -100,8 +70,6 @@ namespace Marketpalce.Repository.Repositories.StaticValueReop
         // Read single
         public async Task<IEnumerable<StaticValue>> GetAsync(StaticValueFilter model, List<string> roles = null)
         {
-
-            await EnsureApproveColumnAsync();
             string sql = "SELECT s.static_id as StaticId,s.Catalog_id as CatalogId, s.static_value AS StaticValueKey, s.static_data AS StaticData,s.display_order as " +
                "DisplayOrder, s.approve_fg AS ApproveFg, s.Static_desc AS StaticDesc, s.company_id AS CompanyId, c.* FROM dbo.static_value s " +
                "left join  static_value_cataglog c on s.Catalog_id = c.Catalog_id where 1=1 ";
@@ -133,7 +101,6 @@ namespace Marketpalce.Repository.Repositories.StaticValueReop
         {
             try
             {
-                await EnsureApproveColumnAsync();
                 const string sql = @"
             UPDATE dbo.static_value
             SET 
@@ -167,7 +134,6 @@ namespace Marketpalce.Repository.Repositories.StaticValueReop
         // List all
         public async Task<IEnumerable<StaticValue>> ListAllAsync(string cid)
         {
-            await EnsureApproveColumnAsync();
             const string sql = "SELECT s.static_id as StaticId, s.Catalog_id as CatalogId, s.static_value AS StaticValueKey, s.static_data AS StaticData, s.display_order as DisplayOrder, s.approve_fg as ApproveFg, s.Static_desc AS StaticDesc, s.company_id AS CompanyId, c.CatalogTitle, c.KeyTitle, c.DataTitle FROM dbo.static_value s LEFT JOIN dbo.static_value_cataglog c ON s.Catalog_id = c.Catalog_id where s.Catalog_id=@cid order by s.display_order";
 
             return await _db.QueryAsync<StaticValue>(sql, new { cid = cid });

@@ -81,6 +81,11 @@ export class DashboardComponent implements OnInit {
   // Advertisements & Notice Board
   noticeBoardAds: any[] = [];
   dashboardAds: any[] = [];
+  shuffledDashboardAds: any[] = [];
+  bannerAds: any[] = [];
+  bannerSlides: Array<{ image: string; note?: string; advertisementId: number }> = [];
+  bannerSlideIndex = 0;
+  private bannerTimer: any = null;
   showNoticeBoardModal = false;
   showPushAdModal = false;
   adSlideIndex = new Map<number, number>();
@@ -89,7 +94,8 @@ export class DashboardComponent implements OnInit {
     companyType: 'ALL',
     companyId: '',
     note: '',
-    showInNoticeBoard: false
+    showInNoticeBoard: false,
+    showInBanner: false
   };
   adFiles: File[] = [];
   adSubmitting = false;
@@ -216,10 +222,63 @@ export class DashboardComponent implements OnInit {
     this.apiGateway.get<any>('/api/Advertisements/feed', { requiresAuth: true }).subscribe({
       next: (res) => {
         this.noticeBoardAds = res?.noticeBoard || [];
+        this.bannerAds = res?.bannerAds || [];
         this.dashboardAds = res?.dashboardAds || [];
+        this.buildBannerSlides();
+        this.buildShuffledDashboardAds();
       },
       error: () => {}
     });
+  }
+
+  buildBannerSlides(): void {
+    if (this.bannerTimer) {
+      clearInterval(this.bannerTimer);
+      this.bannerTimer = null;
+    }
+    const slides: Array<{ image: string; note?: string; advertisementId: number }> = [];
+    for (const ad of this.bannerAds || []) {
+      const imgs: string[] = ad?.images || [];
+      if (imgs.length > 0) {
+        for (const img of imgs) {
+          slides.push({ image: img, note: ad.note, advertisementId: ad.advertisementId });
+        }
+      } else if (ad?.note) {
+        slides.push({ image: '', note: ad.note, advertisementId: ad.advertisementId });
+      }
+    }
+    this.bannerSlides = slides;
+    this.bannerSlideIndex = 0;
+    if (slides.length > 1) {
+      this.bannerTimer = setInterval(() => {
+        this.bannerSlideIndex = (this.bannerSlideIndex + 1) % this.bannerSlides.length;
+      }, 5000);
+    }
+  }
+
+  prevBannerSlide(): void {
+    if (this.bannerSlides.length <= 1) return;
+    this.bannerSlideIndex = (this.bannerSlideIndex - 1 + this.bannerSlides.length) % this.bannerSlides.length;
+  }
+
+  nextBannerSlide(): void {
+    if (this.bannerSlides.length <= 1) return;
+    this.bannerSlideIndex = (this.bannerSlideIndex + 1) % this.bannerSlides.length;
+  }
+
+  setBannerSlide(idx: number): void {
+    this.bannerSlideIndex = idx;
+  }
+
+  buildShuffledDashboardAds(): void {
+    // Top 5 in date order from API, placed in random order
+    const topFiveAds = (this.dashboardAds || []).slice(0, 5);
+    const shuffled = [...topFiveAds];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    this.shuffledDashboardAds = shuffled;
   }
 
   getAdImageUrl(fileName: string): string {
@@ -251,7 +310,7 @@ export class DashboardComponent implements OnInit {
   }
 
   openPushAdModal(): void {
-    this.adForm = { companyType: 'ALL', companyId: '', note: '', showInNoticeBoard: false };
+    this.adForm = { companyType: 'ALL', companyId: '', note: '', showInNoticeBoard: false, showInBanner: false };
     this.adFiles = [];
     this.showPushAdModal = true;
   }
@@ -273,6 +332,7 @@ export class DashboardComponent implements OnInit {
     if (this.adForm.companyId) fd.append('companyId', String(this.adForm.companyId));
     fd.append('note', this.adForm.note.trim());
     fd.append('showInNoticeBoard', String(!!this.adForm.showInNoticeBoard));
+    fd.append('showInBanner', String(!!this.adForm.showInBanner));
     for (const f of this.adFiles) {
       fd.append('files', f);
     }

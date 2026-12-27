@@ -195,6 +195,10 @@ export class UsersComponent implements OnInit {
     this.showAddUserModal = true;
   }
 
+  editUser(id: number) {
+    this.ui.openUserProfile(id);
+  }
+
   onUserCreated() {
     this.loadUsers();
   }

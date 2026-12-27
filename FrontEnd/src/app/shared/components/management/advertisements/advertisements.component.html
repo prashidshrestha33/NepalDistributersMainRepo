@@ -39,17 +39,37 @@
         <p *ngIf="selectedFiles.length > 0" class="text-xs text-slate-500 mt-1">{{ selectedFiles.length }} file(s) selected</p>
       </div>
 
-      <label class="inline-flex items-center gap-2.5 cursor-pointer select-none pt-3">
-        <input type="checkbox" [(ngModel)]="showInNoticeBoard"
-          class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
-        <span class="text-sm font-semibold text-slate-700">Show in Notice Board Popup</span>
-      </label>
+      <div class="flex flex-wrap items-center gap-5 pt-3">
+        <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+          <input type="checkbox" [(ngModel)]="showInBanner"
+            class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
+          <span class="text-sm font-semibold text-slate-700">Add in Banner (Full-Width Carousel)</span>
+        </label>
+
+        <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+          <input type="checkbox" [(ngModel)]="showInNoticeBoard"
+            class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
+          <span class="text-sm font-semibold text-slate-700">Show in Notice Board Popup</span>
+        </label>
+      </div>
     </div>
 
-    <div class="flex justify-end">
+    <div *ngIf="editingAdId && existingImages.length > 0" class="space-y-1.5">
+      <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">Current Images</label>
+      <div class="flex flex-wrap gap-2">
+        <div *ngFor="let img of existingImages" class="relative group">
+          <img [src]="getImageUrl(img)" class="h-20 w-28 object-cover rounded-xl border border-slate-200" />
+          <button type="button" (click)="removeExistingImage(img)"
+            class="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow">×</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex justify-end gap-2">
+      <button *ngIf="editingAdId" type="button" (click)="cancelEdit()" class="saas-btn-secondary">Cancel Edit</button>
       <button type="button" (click)="publish()" [disabled]="submitting"
         class="saas-btn-primary text-white disabled:opacity-50">
-        {{ submitting ? 'Publishing...' : 'Publish Advertisement' }}
+        {{ submitting ? (editingAdId ? 'Updating...' : 'Publishing...') : (editingAdId ? 'Update Advertisement' : 'Publish Advertisement') }}
       </button>
     </div>
   </div>
@@ -73,10 +93,15 @@
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="saas-badge-info">{{ ad.companyType || 'ALL' }}</span>
             <span *ngIf="ad.companyName" class="saas-badge-warning">{{ ad.companyName }}</span>
+            <span *ngIf="ad.showInBanner" class="saas-badge-warning">Banner</span>
             <span *ngIf="ad.showInNoticeBoard" class="saas-badge-success">Notice Board</span>
           </div>
-          <button type="button" (click)="deleteAd(ad.advertisementId)"
-            class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
+          <div class="flex items-center gap-3 shrink-0">
+            <button type="button" (click)="editAd(ad)"
+              class="text-xs font-bold text-brand-600 hover:underline">Edit</button>
+            <button type="button" (click)="deleteAd(ad.advertisementId)"
+              class="text-xs font-bold text-rose-600 hover:underline">Delete</button>
+          </div>
         </div>
 
         <p *ngIf="ad.note" class="text-sm text-slate-800 whitespace-pre-line">{{ ad.note }}</p>

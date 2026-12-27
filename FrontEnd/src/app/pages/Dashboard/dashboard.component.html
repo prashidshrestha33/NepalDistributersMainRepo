@@ -1,11 +1,13 @@
 <div class="saas-page">
 
   <!-- Hero Dark Command Banner -->
-  <div class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0B1220] via-[#0F172A] to-[#115E59] px-6 py-5 text-white shadow-theme-md">
+  <div
+    class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0B1220] via-[#0F172A] to-[#115E59] px-6 py-5 text-white shadow-theme-md">
     <div class="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-brand-400/25 blur-3xl"></div>
     <div class="relative z-10 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
       <div>
-        <div class="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/15 px-3 py-1 text-[11px] font-semibold text-brand-100 mb-2">
+        <div
+          class="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/15 px-3 py-1 text-[11px] font-semibold text-brand-100 mb-2">
           <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
           <span>{{ isSuperAdmin ? 'Platform Admin Overview' : 'Company Operations Overview' }}</span>
           <span class="text-white/30">•</span>
@@ -16,8 +18,8 @@
         </h1>
         <p class="text-xs sm:text-sm text-slate-300 mt-1">
           {{ isSuperAdmin
-            ? 'Live platform snapshot of transactions, pending approvals, site visits, and today’s purchase requests.'
-            : 'Live snapshot of your company orders, deals pipeline, inventory, credits, and category requests.' }}
+          ? 'Live platform snapshot of transactions, pending approvals, site visits, and today’s purchase requests.'
+          : 'Live snapshot of your company orders, deals pipeline, inventory, credits, and category requests.' }}
         </p>
       </div>
 
@@ -46,18 +48,52 @@
     </div>
   </div>
 
+  <!-- Full-Width Banner Carousel (all ads with add_in_banner checked; max-width 100%, height 300px, no stretch, overlay text if any) -->
+  <div *ngIf="bannerSlides.length > 0"
+    class="saas-card w-full max-w-full h-[300px] overflow-hidden border-t-4 border-t-brand-500 bg-slate-950 relative">
+    <ng-container *ngIf="bannerSlides[bannerSlideIndex]?.image; else noBannerImg">
+      <img [src]="getAdImageUrl(bannerSlides[bannerSlideIndex].image)"
+        class="w-full max-w-full h-[300px] object-cover object-center block" alt="Banner Advertisement" />
+    </ng-container>
+    <ng-template #noBannerImg>
+      <div class="w-full h-[300px] flex items-center justify-center text-xs text-slate-400 bg-slate-100">
+        No Image
+      </div>
+    </ng-template>
+
+    <ng-container *ngIf="bannerSlides.length > 1">
+      <button type="button" (click)="prevBannerSlide()"
+        class="absolute left-3 top-1/2 -translate-y-1/2 z-10 h-9 w-9 rounded-full bg-slate-900/75 text-white text-base font-bold flex items-center justify-center hover:bg-slate-900 transition-colors">‹</button>
+      <button type="button" (click)="nextBannerSlide()"
+        class="absolute right-3 top-1/2 -translate-y-1/2 z-10 h-9 w-9 rounded-full bg-slate-900/75 text-white text-base font-bold flex items-center justify-center hover:bg-slate-900 transition-colors">›</button>
+      <div class="absolute top-3 right-3 z-10 flex items-center gap-1.5 rounded-full bg-slate-900/60 px-2.5 py-1">
+        <button *ngFor="let s of bannerSlides; let idx = index" type="button" (click)="setBannerSlide(idx)"
+          [ngClass]="bannerSlideIndex === idx ? 'bg-white' : 'bg-white/40'"
+          class="h-2 w-2 rounded-full transition-all"></button>
+      </div>
+    </ng-container>
+
+    <div *ngIf="bannerSlides[bannerSlideIndex]?.note"
+      class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/50 to-transparent px-6 py-4 text-white pointer-events-none">
+      <p class="text-sm sm:text-base font-semibold leading-snug line-clamp-2">{{ bannerSlides[bannerSlideIndex].note }}
+      </p>
+    </div>
+  </div>
+
   <!-- Top Notice Board Tile (opens popup with note & image carousel) -->
-  <div *ngIf="noticeBoardAds.length > 0"
-    (click)="showNoticeBoardModal = true"
+  <div *ngIf="noticeBoardAds.length > 0" (click)="showNoticeBoardModal = true"
     class="cursor-pointer rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-yellow-50 to-orange-50 px-5 py-3.5 flex items-center justify-between gap-4 shadow-sm hover:shadow-md transition-all">
     <div class="flex items-center gap-3 min-w-0">
-      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white text-lg shadow-sm">📢</span>
+      <span
+        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white text-lg shadow-sm">📢</span>
       <div class="min-w-0">
         <div class="flex items-center gap-2">
           <span class="text-xs font-extrabold uppercase tracking-wider text-amber-900">Notice Board</span>
-          <span class="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-900">{{ noticeBoardAds.length }}</span>
+          <span class="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-900">{{
+            noticeBoardAds.length }}</span>
         </div>
-        <p class="text-xs text-amber-800 truncate mt-0.5">{{ noticeBoardAds[0]?.note || 'Click to view important announcements & notices.' }}</p>
+        <p class="text-xs text-amber-800 truncate mt-0.5">{{ noticeBoardAds[0]?.note || 'Click to view important
+          announcements & notices.' }}</p>
       </div>
     </div>
     <span class="shrink-0 rounded-xl bg-amber-900 px-3 py-1.5 text-xs font-bold text-white">View Notices →</span>
@@ -69,7 +105,8 @@
       class="saas-kpi p-4 border-l-4 border-l-rose-500 flex items-center justify-between hover:shadow-theme-md transition-all cursor-pointer">
       <div>
         <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Total Suspended</p>
-        <p class="mt-1 font-display text-2xl font-extrabold text-rose-700 tabular-nums">{{ stats.totalSuspendedCompanies | number }}</p>
+        <p class="mt-1 font-display text-2xl font-extrabold text-rose-700 tabular-nums">{{ stats.totalSuspendedCompanies
+          | number }}</p>
       </div>
       <span class="rounded-xl bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700">View →</span>
     </a>
@@ -78,7 +115,8 @@
       class="saas-kpi p-4 border-l-4 border-l-emerald-500 flex items-center justify-between hover:shadow-theme-md transition-all cursor-pointer">
       <div>
         <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Successful Transactions</p>
-        <p class="mt-1 font-display text-2xl font-extrabold text-emerald-700 tabular-nums">{{ stats.totalSuccessfulTransactions | number }}</p>
+        <p class="mt-1 font-display text-2xl font-extrabold text-emerald-700 tabular-nums">{{
+          stats.totalSuccessfulTransactions | number }}</p>
         <p class="text-[11px] text-amber-700 font-semibold mt-0.5">{{ stats.pendingTransactions }} Pending</p>
       </div>
       <span class="rounded-xl bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">View →</span>
@@ -88,7 +126,8 @@
       class="saas-kpi p-4 border-l-4 border-l-amber-500 flex items-center justify-between hover:shadow-theme-md transition-all cursor-pointer">
       <div>
         <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Total Credit Requests</p>
-        <p class="mt-1 font-display text-2xl font-extrabold text-amber-700 tabular-nums">{{ stats.totalCreditRequests | number }}</p>
+        <p class="mt-1 font-display text-2xl font-extrabold text-amber-700 tabular-nums">{{ stats.totalCreditRequests |
+          number }}</p>
         <p class="text-[11px] text-amber-700 font-semibold mt-0.5">{{ stats.pendingCreditRequests }} Pending</p>
       </div>
       <span class="rounded-xl bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">View →</span>
@@ -99,7 +138,6 @@
   <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
     <!-- Left 5 cols: ADMIN 2x2 Company Type KPI Matrix -->
     <div *ngIf="isSuperAdmin" class="xl:col-span-5 grid grid-cols-2 gap-4">
-      <!-- Total Retailers -->
       <a routerLink="/management/company" [queryParams]="{ type: 'Retailer' }"
         class="saas-kpi p-4 border-t-4 border-t-brand-600 flex flex-col justify-between hover:shadow-theme-md transition-all cursor-pointer">
         <div class="flex items-start justify-between">
@@ -119,14 +157,14 @@
         </div>
       </a>
 
-      <!-- Total Wholesalers -->
       <a routerLink="/management/company" [queryParams]="{ type: 'Wholesaler' }"
         class="saas-kpi p-4 border-t-4 border-t-emerald-500 flex flex-col justify-between hover:shadow-theme-md transition-all cursor-pointer">
         <div class="flex items-start justify-between">
           <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Total Wholesalers</p>
           <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
             </svg>
           </span>
         </div>
@@ -139,14 +177,14 @@
         </div>
       </a>
 
-      <!-- Total Manufacturers -->
       <a routerLink="/management/company" [queryParams]="{ type: 'Manufacturer' }"
         class="saas-kpi p-4 border-t-4 border-t-sky-500 flex flex-col justify-between hover:shadow-theme-md transition-all cursor-pointer">
         <div class="flex items-start justify-between">
           <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Total Manufacturers</p>
           <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5" />
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5" />
             </svg>
           </span>
         </div>
@@ -159,14 +197,14 @@
         </div>
       </a>
 
-      <!-- Total Dealers / Distributors -->
       <a routerLink="/management/company" [queryParams]="{ type: 'Dealer' }"
         class="saas-kpi p-4 border-t-4 border-t-amber-500 flex flex-col justify-between hover:shadow-theme-md transition-all cursor-pointer">
         <div class="flex items-start justify-between">
           <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Total Dealers</p>
           <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
           </span>
         </div>
@@ -180,9 +218,8 @@
       </a>
     </div>
 
-    <!-- Left 5 cols: NON-ADMIN 2x2 KPI Matrix (Only Company Data) -->
+    <!-- Left 5 cols: NON-ADMIN 2x2 KPI Matrix -->
     <div *ngIf="!isSuperAdmin" class="xl:col-span-5 grid grid-cols-2 gap-4">
-      <!-- KPI 1 -->
       <div class="saas-kpi p-4 border-t-4 border-t-brand-600 flex flex-col justify-between">
         <div class="flex items-start justify-between">
           <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">My Orders</p>
@@ -201,13 +238,13 @@
         </div>
       </div>
 
-      <!-- KPI 2 -->
       <div class="saas-kpi p-4 border-t-4 border-t-emerald-500 flex flex-col justify-between">
         <div class="flex items-start justify-between">
           <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Closed Deals</p>
           <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </span>
         </div>
@@ -220,13 +257,13 @@
         </div>
       </div>
 
-      <!-- KPI 3 -->
       <div class="saas-kpi p-4 border-t-4 border-t-sky-500 flex flex-col justify-between">
         <div class="flex items-start justify-between">
           <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">My Products</p>
           <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
             </svg>
           </span>
         </div>
@@ -239,7 +276,6 @@
         </div>
       </div>
 
-      <!-- KPI 4 -->
       <div class="saas-kpi p-4 border-t-4 border-t-amber-500 flex flex-col justify-between">
         <div class="flex items-start justify-between">
           <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Credits</p>
@@ -259,8 +295,8 @@
       </div>
     </div>
 
-    <!-- Right 7 cols: Compact Sales Overview Chart -->
-    <div class="saas-card p-5 xl:col-span-7 flex flex-col">
+    <!-- Sales Overview Chart -->
+    <div class="xl:col-span-7 saas-card p-5 flex flex-col">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -296,6 +332,39 @@
     </div>
   </div>
 
+  <!-- Non-Carousel Dashboard Advertisements (Top 5 by date, random order, >= 50% width, no gaps) -->
+  <div *ngIf="shuffledDashboardAds.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+    <div *ngFor="let ad of shuffledDashboardAds; let isLast = last"
+      [ngClass]="isLast && shuffledDashboardAds.length % 2 === 1 ? 'md:col-span-2' : ''"
+      class="saas-card overflow-hidden border-t-4 border-t-brand-500 bg-slate-950 relative h-[240px]">
+      <ng-container *ngIf="ad.images && ad.images.length > 0; else noGridAdImg">
+        <img [src]="getAdImageUrl(ad.images[getAdSlideIndex(ad.advertisementId)])"
+          class="w-full h-[240px] object-cover object-center block" alt="Advertisement" />
+        <ng-container *ngIf="ad.images.length > 1">
+          <button type="button" (click)="prevAdSlide(ad, $event)"
+            class="absolute left-3 top-1/2 -translate-y-1/2 z-10 h-8 w-8 rounded-full bg-slate-900/75 text-white text-sm font-bold flex items-center justify-center hover:bg-slate-900 transition-colors">‹</button>
+          <button type="button" (click)="nextAdSlide(ad, $event)"
+            class="absolute right-3 top-1/2 -translate-y-1/2 z-10 h-8 w-8 rounded-full bg-slate-900/75 text-white text-sm font-bold flex items-center justify-center hover:bg-slate-900 transition-colors">›</button>
+          <div class="absolute top-3 right-3 z-10 flex items-center gap-1.5 rounded-full bg-slate-900/60 px-2 py-1">
+            <button *ngFor="let img of ad.images; let idx = index" type="button"
+              (click)="setAdSlide(ad.advertisementId, idx)"
+              [ngClass]="getAdSlideIndex(ad.advertisementId) === idx ? 'bg-white' : 'bg-white/40'"
+              class="h-1.5 w-1.5 rounded-full transition-all"></button>
+          </div>
+        </ng-container>
+      </ng-container>
+      <ng-template #noGridAdImg>
+        <div class="w-full h-[240px] flex items-center justify-center text-xs text-slate-400 bg-slate-100">
+          No Image
+        </div>
+      </ng-template>
+      <div *ngIf="ad.note"
+        class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/45 to-transparent px-5 py-3 text-white pointer-events-none">
+        <p class="text-xs sm:text-sm font-semibold leading-snug line-clamp-2">{{ ad.note }}</p>
+      </div>
+    </div>
+  </div>
+
   <!-- Row 2: Conversion Ring + Quick Actions LEFT, Recent Orders RIGHT -->
   <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
     <!-- Left 4 cols: Conversion Ring + Quick Shortcuts -->
@@ -313,7 +382,8 @@
           <div class="relative h-[150px] w-[150px] shrink-0">
             <canvas baseChart [data]="pieChartData" [type]="'doughnut'" [options]="pieChartOptions"></canvas>
             <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span class="font-display text-2xl font-extrabold text-slate-900 tabular-nums">{{ dealConversionRate }}%</span>
+              <span class="font-display text-2xl font-extrabold text-slate-900 tabular-nums">{{ dealConversionRate
+                }}%</span>
               <span class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider">Closed</span>
             </div>
           </div>
@@ -324,14 +394,16 @@
                 <span class="h-2 w-2 rounded-full bg-slate-900"></span>
                 Quotes Sent
               </div>
-              <p class="font-display text-lg font-extrabold text-slate-900 tabular-nums">{{ pieChartData.datasets[0].data[0] }}</p>
+              <p class="font-display text-lg font-extrabold text-slate-900 tabular-nums">{{
+                pieChartData.datasets[0].data[0] }}</p>
             </div>
             <div class="rounded-xl bg-slate-50 border border-slate-200/70 px-3 py-2">
               <div class="flex items-center gap-2 text-[11px] font-semibold text-slate-500">
                 <span class="h-2 w-2 rounded-full bg-brand-500"></span>
                 Deals Closed
               </div>
-              <p class="font-display text-lg font-extrabold text-slate-900 tabular-nums">{{ pieChartData.datasets[0].data[1] }}</p>
+              <p class="font-display text-lg font-extrabold text-slate-900 tabular-nums">{{
+                pieChartData.datasets[0].data[1] }}</p>
             </div>
           </div>
         </div>
@@ -377,10 +449,12 @@
             {{ isSuperAdmin ? 'Recent Network Orders' : 'My Recent Orders' }}
           </h3>
           <p class="text-xs text-slate-500">
-            {{ isSuperAdmin ? 'Latest order activity across the platform' : 'Latest orders and quotations for your company' }}
+            {{ isSuperAdmin ? 'Latest order activity across the platform' : 'Latest orders and quotations for your
+            company' }}
           </p>
         </div>
-        <a [routerLink]="isSuperAdmin ? '/management/transactions' : '/management/BuyerBids'" class="saas-btn-soft h-8 px-3 text-xs">
+        <a [routerLink]="isSuperAdmin ? '/management/transactions' : '/management/BuyerBids'"
+          class="saas-btn-soft h-8 px-3 text-xs">
           View all
         </a>
       </div>
@@ -390,31 +464,36 @@
       </div>
 
       <div class="space-y-2.5" *ngIf="orders.length > 0">
-        <div
-          *ngFor="let o of orders"
+        <div *ngFor="let o of orders"
           class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 rounded-xl border border-slate-200/80 bg-slate-50/50 px-4 py-3.5 transition-all hover:bg-white hover:border-brand-200 hover:shadow-theme-sm">
           <div class="flex items-center gap-3 min-w-0 flex-1">
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-xs font-bold text-white shadow-sm">
+            <span
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-xs font-bold text-white shadow-sm">
               {{ getInitials(o.customer) }}
             </span>
             <div class="min-w-0">
               <div class="flex items-center gap-2">
                 <p class="font-semibold text-sm text-slate-900 truncate">{{ o.customer }}</p>
-                <span class="rounded-md bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 tabular-nums">
+                <span
+                  class="rounded-md bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 tabular-nums">
                   #{{ o.orderNumber }}
                 </span>
               </div>
-              <p class="text-xs text-slate-500 mt-0.5 truncate">{{ o.product }} • {{ o.date | date:'MMM d, y • h:mm a' }}</p>
+              <p class="text-xs text-slate-500 mt-0.5 truncate">{{ o.product }} • {{ o.date | date:'MMM d, y • h:mm a'
+                }}</p>
             </div>
           </div>
 
           <div class="flex items-center gap-4 shrink-0">
             <div class="text-right">
-              <p class="font-display text-sm font-extrabold text-slate-900 tabular-nums">Rs. {{ o.amount | number:'1.2-2' }}</p>
+              <p class="font-display text-sm font-extrabold text-slate-900 tabular-nums">Rs. {{ o.amount |
+                number:'1.2-2' }}</p>
               <p class="text-[10px] font-medium text-slate-400">Total</p>
             </div>
-            <span [ngClass]="o.status.toLowerCase() === 'completed' || o.status.toLowerCase() === 'approved' || o.status.toLowerCase() === 'ordered' ? 'saas-badge-success' : 'saas-badge-warning'">
-              <span class="h-1.5 w-1.5 rounded-full" [ngClass]="o.status.toLowerCase() === 'completed' || o.status.toLowerCase() === 'approved' || o.status.toLowerCase() === 'ordered' ? 'bg-emerald-500' : 'bg-amber-500'"></span>
+            <span
+              [ngClass]="o.status.toLowerCase() === 'completed' || o.status.toLowerCase() === 'approved' || o.status.toLowerCase() === 'ordered' ? 'saas-badge-success' : 'saas-badge-warning'">
+              <span class="h-1.5 w-1.5 rounded-full"
+                [ngClass]="o.status.toLowerCase() === 'completed' || o.status.toLowerCase() === 'approved' || o.status.toLowerCase() === 'ordered' ? 'bg-emerald-500' : 'bg-amber-500'"></span>
               {{ o.status | titlecase }}
             </span>
           </div>
@@ -430,7 +509,8 @@
         <h3 class="font-display text-base font-bold text-slate-900">Latest Requests in Assigned Categories</h3>
         <p class="text-xs text-slate-500">Recent purchase requests matching your company's assigned categories</p>
       </div>
-      <a [routerLink]="companyType === 'Retailer' ? '/management/BuyerBids' : '/management/quotations'" class="saas-btn-soft h-8 px-3 text-xs">
+      <a [routerLink]="companyType === 'Retailer' ? '/management/BuyerBids' : '/management/quotations'"
+        class="saas-btn-soft h-8 px-3 text-xs">
         Open Requests
       </a>
     </div>
@@ -444,9 +524,11 @@
         class="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-4 py-3 hover:bg-white hover:border-brand-200 transition-all">
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="rounded-md bg-slate-900 text-white px-2 py-0.5 text-[10px] font-bold">{{ req.orderNumber }}</span>
+            <span class="rounded-md bg-slate-900 text-white px-2 py-0.5 text-[10px] font-bold">{{ req.orderNumber
+              }}</span>
             <span class="text-xs font-bold text-slate-800 truncate">{{ req.buyerCompanyName }}</span>
-            <span *ngIf="req.buyerType" class="rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+            <span *ngIf="req.buyerType"
+              class="rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
               {{ req.buyerType }}
             </span>
           </div>
@@ -454,7 +536,8 @@
             {{ req.productName }} — <span class="text-teal-700">{{ req.quantity }} {{ req.unit }}</span>
           </p>
           <p class="text-[11px] text-slate-400 mt-0.5">
-            Category: <span class="font-semibold text-slate-600">{{ req.categoryName }}</span> • {{ req.createdAt | date:'MMM d, y • h:mm a' }}
+            Category: <span class="font-semibold text-slate-600">{{ req.categoryName }}</span> • {{ req.createdAt |
+            date:'MMM d, y • h:mm a' }}
           </p>
         </div>
         <span class="saas-badge-info shrink-0">{{ req.status | titlecase }}</span>
@@ -462,69 +545,13 @@
     </div>
   </div>
 
-  <!-- Newspaper Classifieds / Bulletin Design for Top 5 Dashboard Advertisements -->
-  <section *ngIf="dashboardAds.length > 0"
-    class="rounded-xl border-2 border-stone-800 bg-[#fbf7ee] p-5 sm:p-6 shadow-sm text-stone-900"
-    style="font-family: Georgia, 'Times New Roman', serif;">
-    <!-- Newspaper Masthead -->
-    <div class="border-b-4 border-double border-stone-800 pb-3 mb-5 flex flex-wrap items-end justify-between gap-2">
-      <div>
-        <p class="text-[10px] font-bold uppercase tracking-[0.25em] text-stone-600">Official Marketplace Gazette</p>
-        <h2 class="text-2xl sm:text-3xl font-black tracking-tight uppercase text-stone-900">Market Bulletin &amp; Classifieds</h2>
-      </div>
-      <div class="text-right text-[11px] font-semibold uppercase tracking-wider text-stone-600">
-        <span>{{ today | date:'EEEE, MMM d, y' }}</span> · <span>Top {{ dashboardAds.length }} Notices</span>
-      </div>
-    </div>
-
-    <!-- Editorial Columns -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 divide-y md:divide-y-0 md:divide-x divide-stone-300">
-      <article *ngFor="let ad of dashboardAds" class="pt-3 md:pt-0 md:pl-5 first:md:pl-0 flex flex-col justify-between gap-3">
-        <div class="space-y-2.5">
-          <div class="flex items-center justify-between gap-2 border-b border-stone-300 pb-1">
-            <span class="text-[10px] font-bold uppercase tracking-widest text-stone-700">
-              {{ ad.companyName ? ad.companyName : (ad.companyType || 'ALL PARTNERS') }}
-            </span>
-            <span class="text-[10px] text-stone-500">{{ ad.createdAt | date:'MMM d' }}</span>
-          </div>
-
-          <!-- Image / Carousel -->
-          <div *ngIf="ad.images && ad.images.length > 0" class="relative overflow-hidden border border-stone-400 bg-stone-100">
-            <img [src]="getAdImageUrl(ad.images[getAdSlideIndex(ad.advertisementId)])"
-              class="w-full h-44 object-cover grayscale-[15%] contrast-105" alt="Advertisement" />
-            <ng-container *ngIf="ad.images.length > 1">
-              <button type="button" (click)="prevAdSlide(ad, $event)"
-                class="absolute left-1.5 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full bg-stone-900/75 text-white text-xs font-bold flex items-center justify-center hover:bg-stone-900">‹</button>
-              <button type="button" (click)="nextAdSlide(ad, $event)"
-                class="absolute right-1.5 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full bg-stone-900/75 text-white text-xs font-bold flex items-center justify-center hover:bg-stone-900">›</button>
-              <div class="absolute bottom-1.5 inset-x-0 flex justify-center gap-1">
-                <button *ngFor="let img of ad.images; let idx = index" type="button"
-                  (click)="setAdSlide(ad.advertisementId, idx)"
-                  [ngClass]="getAdSlideIndex(ad.advertisementId) === idx ? 'bg-white' : 'bg-white/40'"
-                  class="h-1.5 w-1.5 rounded-full"></button>
-              </div>
-            </ng-container>
-          </div>
-
-          <!-- Editorial Copy -->
-          <p *ngIf="ad.note" class="text-[13px] leading-relaxed text-stone-800 whitespace-pre-line first-letter:text-2xl first-letter:font-bold first-letter:mr-1 first-letter:float-left first-letter:leading-none">
-            {{ ad.note }}
-          </p>
-        </div>
-
-        <div class="pt-2 border-t border-dotted border-stone-400 text-[10px] uppercase tracking-wider text-stone-500 flex justify-between">
-          <span>Issued by Admin</span>
-          <span>Ref #{{ ad.advertisementId }}</span>
-        </div>
-      </article>
-    </div>
-  </section>
 </div>
 
 <!-- Notice Board Popup Modal -->
 <div *ngIf="showNoticeBoardModal"
   class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-  <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+  <div
+    class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
     <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-amber-50">
       <div class="flex items-center gap-2.5">
         <span class="text-xl">📢</span>
@@ -533,7 +560,8 @@
           <p class="text-xs text-slate-500">Official announcements from Nepal Distributors</p>
         </div>
       </div>
-      <button type="button" (click)="showNoticeBoardModal = false" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      <button type="button" (click)="showNoticeBoardModal = false"
+        class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
     </div>
 
     <div class="p-6 overflow-y-auto space-y-5">
@@ -543,7 +571,8 @@
           <span>{{ ad.createdAt | date:'MMM d, y h:mm a' }}</span>
         </div>
 
-        <div *ngIf="ad.images && ad.images.length > 0" class="relative rounded-xl overflow-hidden border border-slate-200 bg-white">
+        <div *ngIf="ad.images && ad.images.length > 0"
+          class="relative rounded-xl overflow-hidden border border-slate-200 bg-white">
           <img [src]="getAdImageUrl(ad.images[getAdSlideIndex(ad.advertisementId)])"
             class="w-full max-h-72 object-contain bg-slate-100" alt="Notice Image" />
           <ng-container *ngIf="ad.images.length > 1">
@@ -572,7 +601,8 @@
   <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg p-6 space-y-4">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
       <h3 class="text-base font-extrabold text-slate-900">Push Advertisement / Notice</h3>
-      <button type="button" (click)="showPushAdModal = false" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      <button type="button" (click)="showPushAdModal = false"
+        class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
     </div>
 
     <div class="space-y-3">
@@ -609,16 +639,25 @@
         <p *ngIf="adFiles.length > 0" class="text-[11px] text-slate-500 mt-1">{{ adFiles.length }} file(s) selected</p>
       </div>
 
-      <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none pt-1">
-        <input type="checkbox" [(ngModel)]="adForm.showInNoticeBoard"
-          class="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer">
-        Show in Notice Board (if unchecked, shows in Dashboard Newspaper Bulletin)
-      </label>
+      <div class="flex flex-col gap-2 pt-1">
+        <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+          <input type="checkbox" [(ngModel)]="adForm.showInBanner"
+            class="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer">
+          Add in Banner (Full-Width Carousel)
+        </label>
+        <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+          <input type="checkbox" [(ngModel)]="adForm.showInNoticeBoard"
+            class="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer">
+          Show in Notice Board (if unchecked, shows in Dashboard blocks)
+        </label>
+      </div>
     </div>
 
     <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
-      <button type="button" (click)="showPushAdModal = false" class="saas-btn-secondary h-9 px-4 text-xs">Cancel</button>
-      <button type="button" (click)="submitAdvertisement()" [disabled]="adSubmitting" class="saas-btn-primary h-9 px-5 text-xs">
+      <button type="button" (click)="showPushAdModal = false"
+        class="saas-btn-secondary h-9 px-4 text-xs">Cancel</button>
+      <button type="button" (click)="submitAdvertisement()" [disabled]="adSubmitting"
+        class="saas-btn-primary h-9 px-5 text-xs">
         {{ adSubmitting ? 'Publishing...' : 'Publish' }}
       </button>
     </div>

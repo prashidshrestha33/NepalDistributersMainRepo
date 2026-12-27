@@ -10,6 +10,12 @@ import { RegistrationFlowService } from '../../../services/registration-flow.ser
 import { CatalogService } from '../../../services/catalog.service';
 import { environment } from '../../../../../environments/environment';
 import { FormsModule } from '@angular/forms';
+import {
+  NEPAL_DEFAULT_COORDS,
+  isInsideNepalBounds,
+  reverseGeocodeNepal,
+  searchNepalLocation
+} from '../../../utils/nepal-location.util';
 
 // Phone number validator: 7-10 digits only
 function phoneNumberValidator(control: AbstractControl): ValidationErrors | null {
@@ -208,35 +214,30 @@ export class RegisterCompanyFormComponent implements OnInit, OnDestroy {
 
     this.isSearchingMap = true;
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`;
-      const response = await fetch(url);
-      const data = await response.json();
-
-      if (data && data.length > 0) {
-        const lat = parseFloat(data[0].lat);
-        const lon = parseFloat(data[0].lon);
-        this.selectedLocationLabel = data[0].display_name || '';
-        this.updateMarkerLocation(lat, lon);
-      } else {
-        alert('Location not found. Try a different search term or city.');
+      const result = await searchNepalLocation(query);
+      if (result) {
+        this.selectedLocationLabel = result.displayName || '';
+        this.updateMarkerLocation(result.lat, result.lng);
       }
     } catch (err) {
       console.error('Error searching location:', err);
-      alert('Error connecting to map search.');
     } finally {
       this.isSearchingMap = false;
     }
   }
 
-  async reverseGeocode(lat: number, lng: number) {
-    try {
-      const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`;
-      const res = await fetch(url);
-      const data = await res.json();
-      if (data?.display_name) {
-        this.selectedLocationLabel = data.display_name;
-      }
-    } catch (e) { }
+  async reverseGeocode(lat: number, lng: number, prevLatLng?: { lat: number; lng: number } | null) {
+    const result = await reverseGeocodeNepal(lat, lng);
+    if (!result.insideNepal) {
+      const fallback = prevLatLng || NEPAL_DEFAULT_COORDS;
+      this.selectedLatLng = { lat: +fallback.lat.toFixed(6), lng: +fallback.lng.toFixed(6) };
+      if (this.marker) this.marker.setLatLng([fallback.lat, fallback.lng]);
+      if (this.map) this.map.setView([fallback.lat, fallback.lng], 13);
+      return;
+    }
+    if (result.displayName) {
+      this.selectedLocationLabel = result.displayName;
+    }
   }
 
   // Get user's current location and update marker position
@@ -250,7 +251,9 @@ export class RegisterCompanyFormComponent implements OnInit, OnDestroy {
       (position) => {
         const lat = position.coords.latitude;
         const lng = position.coords.longitude;
-        this.updateMarkerLocation(lat, lng);
+        if (isInsideNepalBounds(lat, lng)) {
+          this.updateMarkerLocation(lat, lng);
+        }
       },
       (error) => {
         console.warn('Error getting user location:', error);
@@ -359,9 +362,10 @@ export class RegisterCompanyFormComponent implements OnInit, OnDestroy {
 
     // marker drag
     this.marker.on('dragend', () => {
+      const prev = this.selectedLatLng;
       const p = this.marker.getLatLng();
       this.selectedLatLng = { lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) };
-      this.reverseGeocode(p.lat, p.lng);
+      this.reverseGeocode(p.lat, p.lng, prev);
     });
 
     // After everything, invalidate to render correctly (multiple delays to ensure proper rendering)
@@ -372,9 +376,10 @@ export class RegisterCompanyFormComponent implements OnInit, OnDestroy {
 
   private moveMarker(lat: number, lng: number) {
     if (!this.marker) return;
+    const prev = this.selectedLatLng;
     this.marker.setLatLng([lat, lng]);
     this.selectedLatLng = { lat: +lat.toFixed(6), lng: +lng.toFixed(6) };
-    this.reverseGeocode(lat, lng);
+    this.reverseGeocode(lat, lng, prev);
   }
 
   // If Leaflet not installed, dynamically load CSS+JS from CDN

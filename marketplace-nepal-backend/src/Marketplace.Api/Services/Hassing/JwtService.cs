@@ -35,6 +35,7 @@ namespace Marketplace.Api.Services.Hassing
             var claims = new List<Claim>
             {
                 new Claim("company_id", user.CompanyId?.ToString() ?? string.Empty),
+                new Claim("company_type", user.CompanyType ?? string.Empty),
                 new Claim("Userid", user.Id.ToString() ?? string.Empty),
                 new Claim("company_Name", user.CompanyName?.ToString() ?? string.Empty),
                 new Claim("approve_fg", user.ApproveFG?.ToString() ?? string.Empty),

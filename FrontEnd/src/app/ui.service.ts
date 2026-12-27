@@ -147,4 +147,18 @@ export class UiService {
   closeNotificationSettings(): void {
     this._showNotificationSettings.next(null);
   }
+
+  // ------------------
+  // Credit Request Popup
+  // ------------------
+  private _showCreditRequest = new BehaviorSubject<boolean>(false);
+  readonly showCreditRequest$: Observable<boolean> = this._showCreditRequest.asObservable();
+
+  openCreditRequest(): void {
+    this._showCreditRequest.next(true);
+  }
+
+  closeCreditRequest(): void {
+    this._showCreditRequest.next(false);
+  }
 }

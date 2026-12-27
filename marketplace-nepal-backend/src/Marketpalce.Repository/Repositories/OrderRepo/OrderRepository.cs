@@ -663,43 +663,6 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                 new { Token = fcmToken });
         }
 
-        private async Task EnsureCustomRequestsTablesAsync()
-        {
-            const string ddl = @"
-                IF OBJECT_ID('dbo.buyer_custom_requests', 'U') IS NULL
-                BEGIN
-                    CREATE TABLE dbo.buyer_custom_requests (
-                        id BIGINT IDENTITY(1,1) PRIMARY KEY,
-                        quote_id BIGINT NOT NULL,
-                        order_id BIGINT NOT NULL,
-                        buyer_company_id BIGINT NOT NULL,
-                        seller_company_id BIGINT NOT NULL,
-                        delivery_charge DECIMAL(18,2) NOT NULL DEFAULT 0,
-                        notes NVARCHAR(MAX) NULL,
-                        status NVARCHAR(50) NOT NULL DEFAULT 'pending_seller_approval',
-                        created_at DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
-                        updated_at DATETIMEOFFSET NULL
-                    );
-                END
-                IF COL_LENGTH('dbo.buyer_custom_requests', 'updated_at') IS NULL
-                BEGIN
-                    ALTER TABLE dbo.buyer_custom_requests ADD updated_at DATETIMEOFFSET NULL;
-                END
-                IF OBJECT_ID('dbo.buyer_custom_request_items', 'U') IS NULL
-                BEGIN
-                    CREATE TABLE dbo.buyer_custom_request_items (
-                        id BIGINT IDENTITY(1,1) PRIMARY KEY,
-                        request_id BIGINT NOT NULL,
-                        product_id BIGINT NOT NULL,
-                        product_name NVARCHAR(255) NOT NULL,
-                        requested_quantity DECIMAL(18,2) NOT NULL,
-                        unit_rate DECIMAL(18,2) NOT NULL,
-                        line_total DECIMAL(18,2) NOT NULL
-                    );
-                END";
-            await _db.ExecuteAsync(ddl);
-        }
-
         private class QuoteHeaderRow
         {
             public long Id { get; set; }
@@ -710,7 +673,6 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
 
         public async Task<(long RequestId, string Outcome)> CreateBuyerCustomRequestAsync(BuyerCustomRequestDto req)
         {
-            await EnsureCustomRequestsTablesAsync();
 
             var quoteInfo = await _db.QueryFirstOrDefaultAsync<QuoteHeaderRow>(
                 @"SELECT
@@ -831,7 +793,6 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
 
         public async Task<IEnumerable<BuyerCustomRequestViewDto>> GetSellerCustomRequestsAsync(long sellerCompanyId)
         {
-            await EnsureCustomRequestsTablesAsync();
 
             const string sql = @"
                 SELECT
@@ -912,7 +873,6 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
 
         public async Task<string> ApproveBuyerCustomRequestAsync(long requestId, long sellerCompanyId, decimal? updatedDeliveryCharge = null, List<BuyerCustomRequestItemInput>? expectedItems = null)
         {
-            await EnsureCustomRequestsTablesAsync();
 
             var req = await _db.QueryFirstOrDefaultAsync<dynamic>(
                 "SELECT * FROM dbo.buyer_custom_requests WHERE id = @RequestId AND seller_company_id = @SellerCompanyId",
@@ -1013,7 +973,6 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
 
         public async Task<IEnumerable<BuyerCustomRequestViewDto>> GetBuyerCustomRequestsForBuyerAsync(long buyerCompanyId)
         {
-            await EnsureCustomRequestsTablesAsync();
 
             const string sql = @"
                 SELECT
@@ -1060,7 +1019,6 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
 
         public async Task<bool> BuyerApproveCustomRequestAsync(long requestId, long buyerCompanyId)
         {
-            await EnsureCustomRequestsTablesAsync();
 
             var req = await _db.QueryFirstOrDefaultAsync<dynamic>(
                 "SELECT * FROM dbo.buyer_custom_requests WHERE id = @RequestId AND buyer_company_id = @BuyerCompanyId AND status = 'pending_buyer_approval'",
@@ -1075,7 +1033,6 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
 
         public async Task<bool> BuyerRejectCustomRequestAsync(long requestId, long buyerCompanyId)
         {
-            await EnsureCustomRequestsTablesAsync();
 
             var rows = await _db.ExecuteAsync(
                 "UPDATE dbo.buyer_custom_requests SET status = 'rejected' WHERE id = @RequestId AND buyer_company_id = @BuyerCompanyId AND status = 'pending_buyer_approval'",
@@ -1136,7 +1093,6 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
 
         public async Task<string> RejectBuyerCustomRequestAsync(long requestId, long sellerCompanyId, List<BuyerCustomRequestItemInput>? expectedItems = null)
         {
-            await EnsureCustomRequestsTablesAsync();
 
             var req = await _db.QueryFirstOrDefaultAsync<dynamic>(
                 "SELECT * FROM dbo.buyer_custom_requests WHERE id = @RequestId AND seller_company_id = @SellerCompanyId",

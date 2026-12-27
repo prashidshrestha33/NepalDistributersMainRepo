@@ -113,6 +113,11 @@ export class UserDropdownComponent implements OnInit {
     this.isOpen = false;
   }
 
+  openRequestCreditModal() {
+    this.closeDropdown();
+    this.ui.openCreditRequest();
+  }
+
   async openRequestCreditQr() {
     this.closeDropdown();
     const payload = {

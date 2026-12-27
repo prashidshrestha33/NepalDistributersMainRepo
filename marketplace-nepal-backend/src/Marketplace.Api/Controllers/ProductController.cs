@@ -385,6 +385,23 @@ namespace Marketplace.Api.Controllers
                              ?? User.FindFirstValue("email")
                              ?? User.FindFirstValue("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress");
 
+            var duplicateCount = await _db.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(1)
+                FROM dbo.products
+                WHERE LOWER(LTRIM(RTRIM(ISNULL(name, '')))) = LOWER(LTRIM(RTRIM(@Name)))
+                  AND category_id = @CategoryId
+                  AND brand_id = @BrandId
+                  AND LOWER(ISNULL(status, '')) <> 'rejected';",
+                new { Name = dto.Name ?? string.Empty, dto.CategoryId, dto.BrandId });
+            if (duplicateCount > 0)
+            {
+                return Conflict(new
+                {
+                    success = false,
+                    message = "A product with the same name, category, and brand already exists."
+                });
+            }
+
             // 🔹 Create product first
             ProductModel product = new ProductModel
             {
@@ -519,6 +536,24 @@ namespace Marketplace.Api.Controllers
             var product = await repositorysitory.GetByIdAsync(id);
             if (product == null) return NotFound();
 
+            var duplicateCount = await _db.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(1)
+                FROM dbo.products
+                WHERE id <> @Id
+                  AND LOWER(LTRIM(RTRIM(ISNULL(name, '')))) = LOWER(LTRIM(RTRIM(@Name)))
+                  AND category_id = @CategoryId
+                  AND brand_id = @BrandId
+                  AND LOWER(ISNULL(status, '')) <> 'rejected';",
+                new { Id = id, Name = dto.Name ?? string.Empty, dto.CategoryId, dto.BrandId });
+            if (duplicateCount > 0)
+            {
+                return Conflict(new
+                {
+                    success = false,
+                    message = "A product with the same name, category, and brand already exists."
+                });
+            }
+
             product.Name = dto.Name;
             product.Description = dto.Description;
             product.Unit = dto.Unit;
@@ -639,31 +674,31 @@ namespace Marketplace.Api.Controllers
                     if (product.BrandId > 0)
                     {
                         var b = await _db.QueryFirstOrDefaultAsync<dynamic>(
-                            "SELECT static_id AS StaticId, Catalog_id AS CatalogId, static_value AS Value, ISNULL(approve_fg, 'Y') AS ApproveFg FROM dbo.static_value WHERE static_id = @Id",
+                            "SELECT static_id AS StaticId, Catalog_id AS CatalogId, ISNULL(static_value, static_data) AS Value, ISNULL(approve_fg, 'Y') AS ApproveFg FROM dbo.static_value WHERE static_id = @Id",
                             new { Id = product.BrandId }, tx);
-                        if (b != null && !string.Equals((string)b.ApproveFg, "Y", StringComparison.OrdinalIgnoreCase))
-                            unapprovedStaticItems.Add(("Brand", (int)b.StaticId, (int)b.CatalogId, (string)b.Value));
+                        if (b != null && !string.Equals(Convert.ToString(b.ApproveFg), "Y", StringComparison.OrdinalIgnoreCase))
+                            unapprovedStaticItems.Add(("Brand", Convert.ToInt32(b.StaticId), Convert.ToInt32(b.CatalogId), Convert.ToString(b.Value) ?? ""));
                     }
 
                     if (product.ManufacturerId > 0)
                     {
                         var m = await _db.QueryFirstOrDefaultAsync<dynamic>(
-                            "SELECT static_id AS StaticId, Catalog_id AS CatalogId, static_value AS Value, ISNULL(approve_fg, 'Y') AS ApproveFg FROM dbo.static_value WHERE static_id = @Id",
+                            "SELECT static_id AS StaticId, Catalog_id AS CatalogId, ISNULL(static_value, static_data) AS Value, ISNULL(approve_fg, 'Y') AS ApproveFg FROM dbo.static_value WHERE static_id = @Id",
                             new { Id = product.ManufacturerId }, tx);
-                        if (m != null && !string.Equals((string)m.ApproveFg, "Y", StringComparison.OrdinalIgnoreCase))
-                            unapprovedStaticItems.Add(("Manufacture", (int)m.StaticId, (int)m.CatalogId, (string)m.Value));
+                        if (m != null && !string.Equals(Convert.ToString(m.ApproveFg), "Y", StringComparison.OrdinalIgnoreCase))
+                            unapprovedStaticItems.Add(("Manufacture", Convert.ToInt32(m.StaticId), Convert.ToInt32(m.CatalogId), Convert.ToString(m.Value) ?? ""));
                     }
 
                     if (!string.IsNullOrWhiteSpace(product.Unit))
                     {
                         var u = await _db.QueryFirstOrDefaultAsync<dynamic>(@"
-                            SELECT TOP 1 s.static_id AS StaticId, s.Catalog_id AS CatalogId, s.static_value AS Value, ISNULL(s.approve_fg, 'Y') AS ApproveFg
+                            SELECT TOP 1 s.static_id AS StaticId, s.Catalog_id AS CatalogId, ISNULL(s.static_value, s.static_data) AS Value, ISNULL(s.approve_fg, 'Y') AS ApproveFg
                             FROM dbo.static_value s
                             INNER JOIN dbo.static_value_cataglog c ON c.Catalog_id = s.Catalog_id
                             WHERE LOWER(c.Catalog_Name) = 'units' AND (s.static_value = @Unit OR s.static_data = @Unit)",
                             new { Unit = product.Unit }, tx);
-                        if (u != null && !string.Equals((string)u.ApproveFg, "Y", StringComparison.OrdinalIgnoreCase))
-                            unapprovedStaticItems.Add(("Unit", (int)u.StaticId, (int)u.CatalogId, (string)u.Value));
+                        if (u != null && !string.Equals(Convert.ToString(u.ApproveFg), "Y", StringComparison.OrdinalIgnoreCase))
+                            unapprovedStaticItems.Add(("Unit", Convert.ToInt32(u.StaticId), Convert.ToInt32(u.CatalogId), Convert.ToString(u.Value) ?? ""));
                     }
 
                     if (unapprovedStaticItems.Count > 0)
