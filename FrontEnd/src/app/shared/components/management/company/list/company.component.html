@@ -547,6 +547,71 @@
         </div>
       </div>
 
+      <!-- Standard Hierarchy Diagram (when Hierarchy H is selected) -->
+      <div *ngIf="orderFlowMode === 'H'" class="space-y-2.5 pt-2 border-t border-slate-100">
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">
+          Standard Tier Hierarchy Flow
+        </label>
+
+        <div class="relative rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-4">
+          <div class="flex flex-col items-center">
+            <!-- Tier 1: Manufacturer -->
+            <div class="w-full rounded-xl border px-3.5 py-2 text-center transition-all"
+              [ngClass]="isHierarchyTierActive('manufacturer')
+                ? 'border-brand-600 bg-brand-50 text-brand-900 ring-2 ring-brand-500/20'
+                : 'border-indigo-200 bg-indigo-50/70 text-indigo-950'">
+              <div class="text-xs font-bold">Manufacturer</div>
+              <div class="text-[11px] opacity-75">Makes and sells products</div>
+            </div>
+
+            <!-- Down Arrow -->
+            <div class="flex flex-col items-center py-0.5 text-slate-500">
+              <div class="h-3 w-0.5 bg-slate-400"></div>
+              <svg class="h-2.5 w-2.5 -mt-1" viewBox="0 0 12 12" fill="currentColor"><path d="M6 10L1 4h10z"/></svg>
+            </div>
+
+            <!-- Tier 2: Distributor -->
+            <div class="w-full rounded-xl border px-3.5 py-2 text-center transition-all"
+              [ngClass]="isHierarchyTierActive('distributor')
+                ? 'border-brand-600 bg-brand-50 text-brand-900 ring-2 ring-brand-500/20'
+                : 'border-indigo-200 bg-indigo-50/70 text-indigo-950'">
+              <div class="text-xs font-bold">Distributor</div>
+              <div class="text-[11px] opacity-75">Buys and sells</div>
+            </div>
+
+            <!-- Down Arrow -->
+            <div class="flex flex-col items-center py-0.5 text-slate-500">
+              <div class="h-3 w-0.5 bg-slate-400"></div>
+              <svg class="h-2.5 w-2.5 -mt-1" viewBox="0 0 12 12" fill="currentColor"><path d="M6 10L1 4h10z"/></svg>
+            </div>
+
+            <!-- Tier 3: Wholesaler -->
+            <div class="w-full rounded-xl border px-3.5 py-2 text-center transition-all"
+              [ngClass]="isHierarchyTierActive('wholesaler')
+                ? 'border-brand-600 bg-brand-50 text-brand-900 ring-2 ring-brand-500/20'
+                : 'border-emerald-200 bg-emerald-50/70 text-emerald-950'">
+              <div class="text-xs font-bold">Wholesaler</div>
+              <div class="text-[11px] opacity-75">Buys and sells</div>
+            </div>
+
+            <!-- Down Arrow -->
+            <div class="flex flex-col items-center py-0.5 text-slate-500">
+              <div class="h-3 w-0.5 bg-slate-400"></div>
+              <svg class="h-2.5 w-2.5 -mt-1" viewBox="0 0 12 12" fill="currentColor"><path d="M6 10L1 4h10z"/></svg>
+            </div>
+
+            <!-- Tier 4: Retailer -->
+            <div class="w-full rounded-xl border px-3.5 py-2 text-center transition-all"
+              [ngClass]="isHierarchyTierActive('retailer')
+                ? 'border-brand-600 bg-brand-50 text-brand-900 ring-2 ring-brand-500/20'
+                : 'border-emerald-200 bg-emerald-50/70 text-emerald-950'">
+              <div class="text-xs font-bold">Retailer</div>
+              <div class="text-[11px] opacity-75">Buys only</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div *ngIf="orderFlowMode === 'C'" class="space-y-2.5 pt-2 border-t border-slate-100">
         <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">
           Can Receive Orders From (Lower Hierarchy Only)

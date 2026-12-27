@@ -217,7 +217,7 @@ export class AuthService {
         if (possibleRole === 'admin' || possibleRole === 'editor' || possibleRole === 'superadmin') {
           role = possibleRole === 'superadmin' ? 'admin' : possibleRole;
           companyType = possibleType;
-        } else if (!role && (possibleRole === 'retailer' || possibleRole === 'wholesaler' || possibleRole === 'distributor' || possibleRole === 'distributer' || possibleRole === 'dealer' || possibleRole === 'manufacturer')) {
+        } else if (!role && (possibleRole === 'retailer' || possibleRole === 'wholesaler' || possibleRole === 'distributor' || possibleRole === 'distributer' || possibleRole === 'manufacturer')) {
           role = 'editor';
           companyType = possibleType;
         }
@@ -247,7 +247,6 @@ export class AuthService {
       else if (ctLower === 'manufacturer' || ctLower === 'm') companyType = 'Manufacturer';
       else if (ctLower === 'wholesaler' || ctLower === 'w') companyType = 'Wholesaler';
       else if (ctLower === 'distributor' || ctLower === 'distributer' || ctLower === 'd') companyType = 'Distributor';
-      else if (ctLower === 'dealer' || ctLower === 'diller') companyType = 'Dealer';
       else if (ctLower === 'retailer' || ctLower === 'r') companyType = 'Retailer';
     }
 
@@ -286,7 +285,6 @@ export class AuthService {
     if (companyType === 'Wholesaler') return role === 'admin' ? 'W-Admin' : 'Wholesaler Editor';
     if (companyType === 'Manufacturer') return role === 'admin' ? 'M-Admin' : 'Manufacturer Editor';
     if (companyType === 'Distributor') return role === 'admin' ? 'D-Admin' : 'Distributor Editor';
-    if (companyType === 'Dealer') return role === 'admin' ? 'Dealer Admin' : 'Dealer Editor';
     return companyType || role || 'Guest';
   }
 

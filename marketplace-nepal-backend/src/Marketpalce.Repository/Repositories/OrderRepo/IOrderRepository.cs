@@ -37,6 +37,11 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
         Task<bool> BuyerRejectCustomRequestAsync(long requestId, long buyerCompanyId);
         Task<(int NewRequestsCount, int NewBidsCount, List<dynamic> RecentRequests, List<dynamic> RecentBids)> GetLoginActivitySummaryAsync(long companyId, string companyType, DateTimeOffset since);
         Task<IEnumerable<dynamic>> GetAdminTransactionsAsync();
+        Task<(int SellerRequired, int BuyerRequired)> GetCreditRequirementsAsync();
+        Task<int> GetCompanyCreditsAsync(long companyId);
+        Task<long?> GetQuoteSellerCompanyIdAsync(long quoteId);
+        Task<long?> GetCustomRequestBuyerCompanyIdAsync(long requestId);
+        Task<long?> GetCustomRequestSellerCompanyIdAsync(long requestId);
     }
 
 }

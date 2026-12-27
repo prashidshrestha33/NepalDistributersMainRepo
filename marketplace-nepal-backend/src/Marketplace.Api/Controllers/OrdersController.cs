@@ -1,10 +1,8 @@
-using Dapper;
 using Marketplace.Api.Services.Helper;
 using Marketplace.Api.Services.Order;
 using Marketplace.Model.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Data;
 using Marketplace.Api.Filters;
 
 namespace Marketplace.Api.Controllers
@@ -15,53 +13,12 @@ namespace Marketplace.Api.Controllers
     public class OrdersController : ControllerBase
     {
         private readonly IOrderService _orderService;
-        private readonly IDbConnection _db;
-        public OrdersController(IOrderService orderService, IDbConnection db)
+        public OrdersController(IOrderService orderService)
         {
             _orderService = orderService;
-            _db = db;
-        }
-
-        private async Task<(int SellerRequired, int BuyerRequired)> GetCreditRequirementsAsync()
-        {
-            int sellerCredit = 1;
-            int buyerCredit = 1;
-            var creditConfigs = await _db.QueryAsync<(string StaticValueKey, string StaticDesc)>(
-                "SELECT ISNULL(static_value, '') AS StaticValueKey, ISNULL(Static_desc, '') AS StaticDesc FROM dbo.static_value WHERE Catalog_id = 6");
-            foreach (var cfg in creditConfigs)
-            {
-                var desc = cfg.StaticDesc.Trim().ToLowerInvariant();
-                if ((desc.Contains("credit per order seller") || desc.Contains("cradit per order seller")) && int.TryParse(cfg.StaticValueKey, out var sc))
-                    sellerCredit = sc;
-                else if ((desc.Contains("credit per order buyer") || desc.Contains("cradit per order buyer")) && int.TryParse(cfg.StaticValueKey, out var bc))
-                    buyerCredit = bc;
-            }
-            return (Math.Max(1, sellerCredit), Math.Max(1, buyerCredit));
-        }
-
-        private async Task<string?> ValidateCreditsAsync(long? sellerCompanyId, long? buyerCompanyId)
-        {
-            var (sellerReq, buyerReq) = await GetCreditRequirementsAsync();
-            if (buyerCompanyId.HasValue && buyerCompanyId.Value > 0)
-            {
-                var buyerCredits = await _db.ExecuteScalarAsync<int>(
-                    "SELECT ISNULL(credits, 0) FROM dbo.companies WHERE id = @Id",
-                    new { Id = buyerCompanyId.Value });
-                if (buyerCredits < buyerReq)
-                    return $"Insufficient buyer credits. At least {buyerReq} credit(s) required (current balance: {buyerCredits}).";
-            }
-            if (sellerCompanyId.HasValue && sellerCompanyId.Value > 0)
-            {
-                var sellerCredits = await _db.ExecuteScalarAsync<int>(
-                    "SELECT ISNULL(credits, 0) FROM dbo.companies WHERE id = @Id",
-                    new { Id = sellerCompanyId.Value });
-                if (sellerCredits < sellerReq)
-                    return $"Insufficient seller credits. At least {sellerReq} credit(s) required (current balance: {sellerCredits}).";
-            }
-            return null;
         }
         [HttpGet]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> Get([FromQuery] long? buyerId, [FromQuery] long? sellerId, [FromQuery] string? status = null)
         {
             try
@@ -86,7 +43,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpGet("{id}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> GetWithDetails(long id)
         {
             try
@@ -103,7 +60,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpPost]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> Create([FromBody] OrderRequestDto request)
         {
             try
@@ -119,7 +76,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpPut("{id}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> Update(long id, [FromBody] OrderRequestDto request)
         {
             try
@@ -133,7 +90,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpDelete("{id}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> Delete(long id)
         {
             try
@@ -147,7 +104,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpGet("seller-requests/{sellerCompanyId}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor", Roles = "admin,editor")]
         public async Task<IActionResult> GetSellerRequests(long sellerCompanyId)
         {
             try
@@ -161,7 +118,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpPost("submit-bulk-quote")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor", Roles = "admin,editor")]
         public async Task<IActionResult> SubmitBulkQuote([FromBody] SubmitBulkQuoteRequest req)
         {
             try
@@ -170,7 +127,7 @@ namespace Marketplace.Api.Controllers
                 if (req == null || req.Items == null || !req.Items.Any())
                     return BadRequest("Invalid bulk quote data. You must select at least one item.");
 
-                var creditError = await ValidateCreditsAsync(req.QuotedBy, null);
+                var creditError = await _orderService.ValidateCreditsAsync(req.QuotedBy, null);
                 if (creditError != null)
                     return BadRequest(new { success = false, message = creditError });
 
@@ -184,7 +141,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpGet("sent-quotations/{sellerCompanyId}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor", Roles = "admin,editor")]
         public async Task<IActionResult> GetSentQuotations(long sellerCompanyId)
         {
             try
@@ -198,7 +155,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpGet("buyer-dashboard/{buyerCompanyId}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> GetBuyerDashboard(long buyerCompanyId)       
         
         {
@@ -213,15 +170,12 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpPost("buyer-approve-quote/{quoteId}/{buyerCompanyId}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> ApproveQuote(long quoteId, long buyerCompanyId)
         {
             try
             {
-                var sellerId = await _db.ExecuteScalarAsync<long?>(
-                    "SELECT CAST(quoted_by AS BIGINT) FROM dbo.quotes WHERE id = @QuoteId",
-                    new { QuoteId = quoteId });
-                var creditError = await ValidateCreditsAsync(sellerId, buyerCompanyId);
+                var creditError = await _orderService.ValidateQuoteApprovalCreditsAsync(quoteId, buyerCompanyId);
                 if (creditError != null)
                     return BadRequest(new { success = false, message = creditError });
 
@@ -231,7 +185,7 @@ namespace Marketplace.Api.Controllers
             catch (Exception ex) { return StatusCode(500, ex.Message); }
         }
         [HttpPost("buyer-reject-quote/{quoteId}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> RejectQuote(long quoteId)
         {
             try
@@ -242,7 +196,7 @@ namespace Marketplace.Api.Controllers
             catch (Exception ex) { return StatusCode(500, ex.Message); }
         }
         [HttpGet("seller-confirmed")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor", Roles = "admin,editor")]
         public async Task<IActionResult> GetSellerConfirmedOrders()
         {
             try
@@ -260,7 +214,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpGet("buyer-confirmed/{buyerCompanyId}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> GetBuyerConfirmedOrders(long buyerCompanyId)
         {
             try
@@ -275,7 +229,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpPost("update-status/{orderId}/{status}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor", Roles = "admin,editor")]
         public async Task<IActionResult> UpdateOrderStatus(long orderId, string status)
         {
             try
@@ -296,7 +250,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpPost("buyer-custom-request")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> CreateBuyerCustomRequest([FromBody] BuyerCustomRequestDto req)
         {
             try
@@ -330,7 +284,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpGet("seller-custom-requests")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor", Roles = "admin,editor")]
         public async Task<IActionResult> GetSellerCustomRequests()
         {
             try
@@ -352,16 +306,13 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpPost("seller-custom-request/{requestId}/approve")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor", Roles = "admin,editor")]
         public async Task<IActionResult> ApproveSellerCustomRequest(long requestId, [FromBody] ApproveCustomRequestPayload? payload = null)
         {
             try
             {
                 long sellerCompanyId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id"));
-                var reqBuyerId = await _db.ExecuteScalarAsync<long?>(
-                    "SELECT buyer_company_id FROM dbo.buyer_custom_requests WHERE id = @RequestId",
-                    new { RequestId = requestId });
-                var creditError = await ValidateCreditsAsync(sellerCompanyId, reqBuyerId);
+                var creditError = await _orderService.ValidateSellerCustomRequestCreditsAsync(requestId, sellerCompanyId);
                 if (creditError != null)
                     return BadRequest(new { success = false, message = creditError });
 
@@ -387,7 +338,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpGet("buyer-custom-requests")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> GetBuyerCustomRequests()
         {
             try
@@ -403,16 +354,13 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpPost("buyer-custom-request/{requestId}/buyer-approve")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> BuyerApproveCustomRequest(long requestId)
         {
             try
             {
                 long buyerCompanyId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id"));
-                var reqSellerId = await _db.ExecuteScalarAsync<long?>(
-                    "SELECT seller_company_id FROM dbo.buyer_custom_requests WHERE id = @RequestId",
-                    new { RequestId = requestId });
-                var creditError = await ValidateCreditsAsync(reqSellerId, buyerCompanyId);
+                var creditError = await _orderService.ValidateBuyerCustomRequestCreditsAsync(requestId, buyerCompanyId);
                 if (creditError != null)
                     return BadRequest(new { success = false, message = creditError });
 
@@ -427,7 +375,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpPost("buyer-custom-request/{requestId}/buyer-reject")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin,editor")]
         public async Task<IActionResult> BuyerRejectCustomRequest(long requestId)
         {
             try
@@ -472,7 +420,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpPost("seller-custom-request/{requestId}/reject")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor", Roles = "admin,editor")]
         public async Task<IActionResult> RejectSellerCustomRequest(long requestId, [FromBody] ApproveCustomRequestPayload? payload = null)
         {
             try

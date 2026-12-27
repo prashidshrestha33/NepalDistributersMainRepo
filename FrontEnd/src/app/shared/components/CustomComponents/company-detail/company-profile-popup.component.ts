@@ -325,7 +325,7 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
 
     return `${environment.apiBaseUrl}/api/CompanyFile?fileName=${encodeURIComponent(
       imageName
-    )}`;
+    )}&path=ComponeyDetails`;
   }
 
   /* ---------------------- GOOGLE MAP ---------------------- */

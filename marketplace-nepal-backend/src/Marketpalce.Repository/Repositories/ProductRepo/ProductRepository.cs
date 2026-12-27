@@ -1204,5 +1204,208 @@ namespace Marketpalce.Repository.Repositories.ProductRepo
 
             return spResults;
         }
+
+        public async Task<(int GlobalCatalogCount, int MyProductsCount, int WaitingApprovalCount, int RejectedCount, List<dynamic> TopBrands, List<dynamic> TopManufacturers)> GetDashboardStatsAsync(bool myProducts, string? userEmail, long? companyId)
+        {
+            var param = new DynamicParameters();
+            param.Add("CompanyId", companyId);
+            param.Add("UserEmail", userEmail);
+
+            string filter = " WHERE 1=1";
+            if (myProducts && !string.IsNullOrEmpty(userEmail))
+                filter = " WHERE prod.created_by = @UserEmail";
+            else if (companyId.HasValue)
+                filter = " WHERE prod.company_id = @CompanyId";
+
+            int totalCount = await _db.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM products prod {filter}", param);
+            int approvedCount = await _db.ExecuteScalarAsync<int>(
+                $"SELECT COUNT(*) FROM products prod {filter} AND (UPPER(prod.status) = 'APPROVED' OR prod.approve_fg = '1')", param);
+            int waitingCount = await _db.ExecuteScalarAsync<int>(
+                $@"SELECT COUNT(*) FROM products prod {filter}
+                   AND UPPER(ISNULL(prod.status, '')) <> 'REJECTED'
+                   AND (UPPER(prod.status) = 'PENDING' OR prod.status IS NULL OR prod.approve_fg = '0')", param);
+            int rejectedCount = await _db.ExecuteScalarAsync<int>(
+                $@"SELECT COUNT(*) FROM products prod {filter}
+                   AND UPPER(ISNULL(prod.status, '')) = 'REJECTED'
+                   AND COALESCE(prod.approve_ts, prod.updated_at, prod.created_at) >= DATEADD(day, -7, SYSUTCDATETIME())", param);
+
+            string joinFilter = "";
+            if (myProducts && !string.IsNullOrEmpty(userEmail))
+                joinFilter = " AND prod.created_by = @UserEmail";
+            else if (companyId.HasValue)
+                joinFilter = " AND prod.company_id = @CompanyId";
+
+            var topBrands = (await _db.QueryAsync<dynamic>($@"
+                SELECT TOP 4
+                    COALESCE(sv.static_value, 'Brand ' + CAST(prod.brand_id AS VARCHAR)) AS name,
+                    prod.brand_id AS id,
+                    COUNT(*) AS productCount
+                FROM products prod
+                LEFT JOIN static_value sv ON prod.brand_id = sv.static_id
+                WHERE prod.brand_id > 0 {joinFilter}
+                GROUP BY sv.static_value, prod.brand_id
+                ORDER BY productCount DESC", param)).ToList();
+
+            var topManufacturers = (await _db.QueryAsync<dynamic>($@"
+                SELECT TOP 4
+                    COALESCE(m.name, 'Manuf. ' + CAST(prod.manufacturer_id AS VARCHAR)) AS name,
+                    prod.manufacturer_id AS id,
+                    COUNT(*) AS productCount
+                FROM products prod
+                LEFT JOIN manufacturers m ON prod.manufacturer_id = m.id
+                WHERE prod.manufacturer_id > 0 {joinFilter}
+                GROUP BY m.name, prod.manufacturer_id
+                ORDER BY productCount DESC", param)).ToList();
+
+            return (totalCount, approvedCount, waitingCount, rejectedCount, topBrands, topManufacturers);
+        }
+
+        public async Task<bool> DuplicateProductExistsAsync(string name, int categoryId, int brandId, int? excludeId = null)
+        {
+            var sql = excludeId.HasValue
+                ? @"SELECT COUNT(1) FROM dbo.products
+                    WHERE id <> @ExcludeId
+                      AND LOWER(LTRIM(RTRIM(ISNULL(name, '')))) = LOWER(LTRIM(RTRIM(@Name)))
+                      AND category_id = @CategoryId
+                      AND brand_id = @BrandId
+                      AND LOWER(ISNULL(status, '')) <> 'rejected';"
+                : @"SELECT COUNT(1) FROM dbo.products
+                    WHERE LOWER(LTRIM(RTRIM(ISNULL(name, '')))) = LOWER(LTRIM(RTRIM(@Name)))
+                      AND category_id = @CategoryId
+                      AND brand_id = @BrandId
+                      AND LOWER(ISNULL(status, '')) <> 'rejected';";
+
+            var count = await _db.ExecuteScalarAsync<int>(sql, new { ExcludeId = excludeId, Name = name ?? string.Empty, CategoryId = categoryId, BrandId = brandId });
+            return count > 0;
+        }
+
+        public async Task<List<(long UserId, long? CompanyId, string? Email, string? FmcToken)>> GetAdminNotificationRecipientsAsync()
+        {
+            var rows = await _db.QueryAsync<(long UserId, long? CompanyId, string? Email, string? FmcToken)>(@"
+                SELECT DISTINCT u.id AS UserId, u.company_id AS CompanyId, u.email AS Email, u.fmc_token AS FmcToken
+                FROM dbo.users u
+                INNER JOIN dbo.companies c ON c.id = u.company_id
+                WHERE UPPER(ISNULL(c.company_type, '')) = 'ADMIN'");
+            return rows.ToList();
+        }
+
+        public async Task<(bool Found, bool RequiresStaticApproval, List<(string Type, int StaticId, int CatalogId, string Value)> UnapprovedItems, ProductModel? Product)> ProcessApprovalActionAsync(
+            int id, int actorCompanyId, string actorEmail, string action, string? remarks, bool approveNewStaticValues)
+        {
+            if (_db.State != ConnectionState.Open)
+                _db.Open();
+
+            using var tx = _db.BeginTransaction();
+            try
+            {
+                var product = await GetByIdAsync(id, tx);
+                if (product == null)
+                {
+                    tx.Rollback();
+                    return (false, false, new List<(string, int, int, string)>(), null);
+                }
+
+                if (action == "Approved")
+                {
+                    var unapprovedStaticItems = new List<(string Type, int StaticId, int CatalogId, string Value)>();
+
+                    if (product.BrandId > 0)
+                    {
+                        var b = await _db.QueryFirstOrDefaultAsync<dynamic>(
+                            "SELECT static_id AS StaticId, Catalog_id AS CatalogId, ISNULL(static_value, static_data) AS Value, ISNULL(approve_fg, 'Y') AS ApproveFg FROM dbo.static_value WHERE static_id = @Id",
+                            new { Id = product.BrandId }, tx);
+                        if (b != null && !string.Equals(Convert.ToString(b.ApproveFg), "Y", StringComparison.OrdinalIgnoreCase))
+                            unapprovedStaticItems.Add(("Brand", Convert.ToInt32(b.StaticId), Convert.ToInt32(b.CatalogId), Convert.ToString(b.Value) ?? ""));
+                    }
+
+                    if (product.ManufacturerId > 0)
+                    {
+                        var m = await _db.QueryFirstOrDefaultAsync<dynamic>(
+                            "SELECT static_id AS StaticId, Catalog_id AS CatalogId, ISNULL(static_value, static_data) AS Value, ISNULL(approve_fg, 'Y') AS ApproveFg FROM dbo.static_value WHERE static_id = @Id",
+                            new { Id = product.ManufacturerId }, tx);
+                        if (m != null && !string.Equals(Convert.ToString(m.ApproveFg), "Y", StringComparison.OrdinalIgnoreCase))
+                            unapprovedStaticItems.Add(("Manufacture", Convert.ToInt32(m.StaticId), Convert.ToInt32(m.CatalogId), Convert.ToString(m.Value) ?? ""));
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(product.Unit))
+                    {
+                        var u = await _db.QueryFirstOrDefaultAsync<dynamic>(@"
+                            SELECT TOP 1 s.static_id AS StaticId, s.Catalog_id AS CatalogId, ISNULL(s.static_value, s.static_data) AS Value, ISNULL(s.approve_fg, 'Y') AS ApproveFg
+                            FROM dbo.static_value s
+                            INNER JOIN dbo.static_value_cataglog c ON c.Catalog_id = s.Catalog_id
+                            WHERE LOWER(c.Catalog_Name) = 'units' AND (s.static_value = @Unit OR s.static_data = @Unit)",
+                            new { Unit = product.Unit }, tx);
+                        if (u != null && !string.Equals(Convert.ToString(u.ApproveFg), "Y", StringComparison.OrdinalIgnoreCase))
+                            unapprovedStaticItems.Add(("Unit", Convert.ToInt32(u.StaticId), Convert.ToInt32(u.CatalogId), Convert.ToString(u.Value) ?? ""));
+                    }
+
+                    if (unapprovedStaticItems.Count > 0)
+                    {
+                        if (!approveNewStaticValues)
+                        {
+                            tx.Rollback();
+                            return (true, true, unapprovedStaticItems, product);
+                        }
+
+                        var idsToApprove = unapprovedStaticItems.Select(x => x.StaticId).Distinct().ToList();
+                        await _db.ExecuteAsync(
+                            "UPDATE dbo.static_value SET approve_fg = 'Y' WHERE static_id IN @Ids",
+                            new { Ids = idsToApprove }, tx);
+                    }
+
+                    await ApproveProductAsync(id, product.CompanyId ?? actorCompanyId, actorEmail, remarks ?? "Approved", tx);
+                    await AddProductCreditAsync(product.CompanyId ?? actorCompanyId, product.Id, remarks ?? "Approved", actorEmail, tx);
+                }
+                else if (action == "Rejected")
+                {
+                    await RejectProductAsync(id, product.CompanyId ?? actorCompanyId, actorEmail, remarks ?? "Rejected", tx);
+                }
+
+                tx.Commit();
+                return (true, false, new List<(string, int, int, string)>(), product);
+            }
+            catch
+            {
+                tx.Rollback();
+                throw;
+            }
+        }
+
+        public async Task<List<(long UserId, long? CompanyId, string? Email, string? FmcToken)>> GetProductApprovalRecipientsAsync(long companyId, string? createdBy)
+        {
+            var rows = await _db.QueryAsync<(long UserId, long? CompanyId, string? Email, string? FmcToken)>(@"
+                SELECT id AS UserId, company_id AS CompanyId, email AS Email, fmc_token AS FmcToken
+                FROM dbo.users
+                WHERE company_id = @CompanyId
+                  AND (email = @CreatedBy OR UPPER(ISNULL(role, '')) = 'CADMIN')",
+                new { CompanyId = companyId, CreatedBy = createdBy ?? string.Empty });
+            return rows.ToList();
+        }
+
+        public async Task<List<(long OrderId, string OrderNumber)>> ReleasePendingOrdersForApprovedProductAsync(int productId)
+        {
+            const string releaseSql = @"
+                SELECT DISTINCT o.id AS OrderId, o.order_number AS OrderNumber
+                FROM dbo.orders o
+                JOIN dbo.order_items oi ON o.id = oi.order_id
+                WHERE oi.product_id = @ProductId
+                  AND LOWER(ISNULL(o.status, '')) = 'pending'
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM dbo.order_items oi2
+                      JOIN dbo.products p2 ON oi2.product_id = p2.id
+                      WHERE oi2.order_id = o.id
+                        AND UPPER(ISNULL(p2.status, 'PENDING')) <> 'APPROVED'
+                  );";
+
+            var ordersToRelease = (await _db.QueryAsync<(long OrderId, string OrderNumber)>(releaseSql, new { ProductId = productId })).ToList();
+            foreach (var ord in ordersToRelease)
+            {
+                await _db.ExecuteAsync(
+                    "UPDATE dbo.orders SET status = 'processing' WHERE id = @OrderId;",
+                    new { ord.OrderId });
+            }
+            return ordersToRelease;
+        }
     }
 }

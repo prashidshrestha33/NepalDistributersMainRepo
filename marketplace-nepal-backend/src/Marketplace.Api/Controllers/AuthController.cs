@@ -40,7 +40,6 @@ namespace Marketplace.Api.Controllers
         private readonly IJwtService _jwt;
         private readonly IGoogleTokenVerifier _googleVerifier;
         private readonly IFacebookTokenVerifier _facebookVerifier;
-        private readonly IDbConnection _db; // scoped connection to allow transactions
         private readonly IEmailService _emailService;
         private readonly IStaticValueRepository _staticValueRepo;
         private readonly IConfiguration _config;
@@ -58,7 +57,6 @@ namespace Marketplace.Api.Controllers
             IJwtService jwt,
             IGoogleTokenVerifier googleVerifier,
             IFacebookTokenVerifier facebookVerifier,
-            IDbConnection db,
             IEmailService emailService,
             IStaticValueRepository staticValueRepo,
         IConfiguration config)
@@ -70,7 +68,7 @@ namespace Marketplace.Api.Controllers
             _jwt = jwt ?? throw new ArgumentNullException(nameof(jwt));
             _googleVerifier = googleVerifier ?? throw new ArgumentNullException(nameof(googleVerifier));
             _facebookVerifier = facebookVerifier ?? throw new ArgumentNullException(nameof(facebookVerifier));
-            _db = db ?? throw new ArgumentNullException(nameof(db)); _config = config;
+            _config = config;
             _emailService = emailService;
             _staticValueRepo = staticValueRepo;
 
@@ -290,8 +288,7 @@ namespace Marketplace.Api.Controllers
             }
             // --- end file upload handling ---
 
-            if (_db.State != ConnectionState.Open) _db.Open();
-            using var tx = _db.BeginTransaction();
+            using var tx = _users.BeginTransaction();
             try
             {
                 long? companyId = componeyidglb != null ? Convert.ToInt64(componeyidglb) : req.user.CompanyId;

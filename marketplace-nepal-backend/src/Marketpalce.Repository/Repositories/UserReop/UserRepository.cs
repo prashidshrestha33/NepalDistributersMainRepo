@@ -441,5 +441,11 @@ WHERE
             return Task.FromResult<string?>("f56dblt_MfquiMe6dkAzv4:APA91bE5_8eCtnsxaouGr_yJ4l2mKYcmQYGi5KfkDie7o20kOqxsh_PKu3MJhi9wGZhcbr6jmh7WhXdCstdMDRvgmPLsxcmokMa9ojrTYqQwZs2Lp3YwIzo");
         }
 
+        public IDbTransaction BeginTransaction()
+        {
+            if (_db.State != ConnectionState.Open) _db.Open();
+            return _db.BeginTransaction();
+        }
+
     }
 }

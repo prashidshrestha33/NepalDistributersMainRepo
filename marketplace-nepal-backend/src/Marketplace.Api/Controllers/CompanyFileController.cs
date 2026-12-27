@@ -38,6 +38,13 @@ namespace Marketplace.Api.Controllers
             if (!fullPath.StartsWith(basePath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 return BadRequest(new { error = "Invalid file path." });
 
+            if (!System.IO.File.Exists(fullPath) && string.IsNullOrWhiteSpace(path))
+            {
+                var compPath = Path.GetFullPath(Path.Combine(rootDir, "ComponeyDetails", safeFileName));
+                if (System.IO.File.Exists(compPath))
+                    fullPath = compPath;
+            }
+
             if (!System.IO.File.Exists(fullPath))
                 return NotFound();
 

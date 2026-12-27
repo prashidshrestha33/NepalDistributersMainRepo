@@ -241,8 +241,8 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                       AND (
                           (sm.flow_mode = 'H' AND (
                               (sm.seller_type = 'wholesaler' AND LOWER(LTRIM(RTRIM(ISNULL(bc.company_type, '')))) = 'retailer')
-                              OR (sm.seller_type IN ('distributor', 'distributer', 'dealer') AND LOWER(LTRIM(RTRIM(ISNULL(bc.company_type, '')))) = 'wholesaler')
-                              OR (sm.seller_type = 'manufacturer' AND LOWER(LTRIM(RTRIM(ISNULL(bc.company_type, '')))) IN ('distributor', 'distributer', 'dealer'))
+                              OR (sm.seller_type IN ('distributor', 'distributer') AND LOWER(LTRIM(RTRIM(ISNULL(bc.company_type, '')))) = 'wholesaler')
+                              OR (sm.seller_type = 'manufacturer' AND LOWER(LTRIM(RTRIM(ISNULL(bc.company_type, '')))) IN ('distributor', 'distributer'))
                           ))
                           OR
                           (sm.flow_mode = 'C' AND EXISTS (
@@ -621,8 +621,8 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                   AND (
                       (UPPER(LTRIM(RTRIM(ISNULL(sc.order_flow_mode, 'H')))) = 'H' AND (
                           (LOWER(LTRIM(RTRIM(ISNULL(sc.company_type, '')))) = 'wholesaler' AND om.buyer_type = 'retailer')
-                          OR (LOWER(LTRIM(RTRIM(ISNULL(sc.company_type, '')))) IN ('distributor', 'distributer', 'dealer') AND om.buyer_type = 'wholesaler')
-                          OR (LOWER(LTRIM(RTRIM(ISNULL(sc.company_type, '')))) = 'manufacturer' AND om.buyer_type IN ('distributor', 'distributer', 'dealer'))
+                          OR (LOWER(LTRIM(RTRIM(ISNULL(sc.company_type, '')))) IN ('distributor', 'distributer') AND om.buyer_type = 'wholesaler')
+                          OR (LOWER(LTRIM(RTRIM(ISNULL(sc.company_type, '')))) = 'manufacturer' AND om.buyer_type IN ('distributor', 'distributer'))
                       ))
                       OR
                       (UPPER(LTRIM(RTRIM(ISNULL(sc.order_flow_mode, 'H')))) = 'C' AND EXISTS (
@@ -1135,6 +1135,51 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                 ORDER BY o.created_at DESC, q.created_at DESC;";
 
             return await _db.QueryAsync<dynamic>(sql);
+        }
+
+        public async Task<(int SellerRequired, int BuyerRequired)> GetCreditRequirementsAsync()
+        {
+            int sellerCredit = 1;
+            int buyerCredit = 1;
+            var creditConfigs = await _db.QueryAsync<(string StaticValueKey, string StaticDesc)>(
+                "SELECT ISNULL(static_value, '') AS StaticValueKey, ISNULL(Static_desc, '') AS StaticDesc FROM dbo.static_value WHERE Catalog_id = 6");
+            foreach (var cfg in creditConfigs)
+            {
+                var desc = cfg.StaticDesc.Trim().ToLowerInvariant();
+                if ((desc.Contains("credit per order seller") || desc.Contains("cradit per order seller")) && int.TryParse(cfg.StaticValueKey, out var sc))
+                    sellerCredit = sc;
+                else if ((desc.Contains("credit per order buyer") || desc.Contains("cradit per order buyer")) && int.TryParse(cfg.StaticValueKey, out var bc))
+                    buyerCredit = bc;
+            }
+            return (Math.Max(1, sellerCredit), Math.Max(1, buyerCredit));
+        }
+
+        public Task<int> GetCompanyCreditsAsync(long companyId)
+        {
+            return _db.ExecuteScalarAsync<int>(
+                "SELECT ISNULL(credits, 0) FROM dbo.companies WHERE id = @Id",
+                new { Id = companyId });
+        }
+
+        public Task<long?> GetQuoteSellerCompanyIdAsync(long quoteId)
+        {
+            return _db.ExecuteScalarAsync<long?>(
+                "SELECT CAST(quoted_by AS BIGINT) FROM dbo.quotes WHERE id = @QuoteId",
+                new { QuoteId = quoteId });
+        }
+
+        public Task<long?> GetCustomRequestBuyerCompanyIdAsync(long requestId)
+        {
+            return _db.ExecuteScalarAsync<long?>(
+                "SELECT buyer_company_id FROM dbo.buyer_custom_requests WHERE id = @RequestId",
+                new { RequestId = requestId });
+        }
+
+        public Task<long?> GetCustomRequestSellerCompanyIdAsync(long requestId)
+        {
+            return _db.ExecuteScalarAsync<long?>(
+                "SELECT seller_company_id FROM dbo.buyer_custom_requests WHERE id = @RequestId",
+                new { RequestId = requestId });
         }
 
     }

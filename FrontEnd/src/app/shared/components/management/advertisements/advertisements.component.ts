@@ -29,7 +29,7 @@ export class AdvertisementsComponent implements OnInit {
   loadingAds = false;
   ads: any[] = [];
 
-  companyTypes = ['ALL', 'Retailer', 'Wholesaler', 'Distributor', 'Dealer', 'Manufacturer'];
+  companyTypes = ['ALL', 'Retailer', 'Wholesaler', 'Distributor', 'Manufacturer'];
 
   constructor(
     private apiGateway: ApiGatewayService,

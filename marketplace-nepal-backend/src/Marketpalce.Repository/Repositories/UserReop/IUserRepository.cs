@@ -38,6 +38,7 @@ namespace Marketpalce.Repository.Repositories.UserReop
         Task<string?> GetTokenByUserIdAsync(int userId);
 
         Task UpdateTokenAsync(string email, string? googleId = null, string? facebookId = null);
+        IDbTransaction BeginTransaction();
 
     }
 }

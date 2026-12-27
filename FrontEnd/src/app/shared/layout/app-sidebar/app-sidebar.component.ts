@@ -173,7 +173,7 @@ export class AppSidebarComponent {
         { name: "Homepage Settings", path: "/management/homepage-static-values-catalog", icon: ICONS.homepage },
         { name: "Add Advertisement", path: "/management/advertisements", icon: ICONS.premier }
       );
-    } else if (companyType === 'MANUFACTURER' || companyType === 'WHOLESALER' || companyType === 'DISTRIBUTOR' || companyType === 'DEALER') {
+    } else if (companyType === 'MANUFACTURER' || companyType === 'WHOLESALER' || companyType === 'DISTRIBUTOR') {
       // W-Admin / D-Admin / M-Admin sees Users (own company only) and Credit Request; Editors do not
       if (role === 'admin') {
         baseItems.push(
@@ -223,7 +223,7 @@ export class AppSidebarComponent {
       );
     }
 
-    const showFeedback = companyType === 'ADMIN' || companyType === 'MANUFACTURER' || companyType === 'WHOLESALER' || companyType === 'DISTRIBUTOR' || companyType === 'DEALER';
+    const showFeedback = companyType === 'ADMIN' || companyType === 'MANUFACTURER' || companyType === 'WHOLESALER' || companyType === 'DISTRIBUTOR';
     this.othersItems = [
       {
         name: "Authentication",

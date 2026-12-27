@@ -29,7 +29,6 @@ namespace Marketplace.Api.Controllers
         private readonly IJwtService _jwt;
         private readonly IGoogleTokenVerifier _googleVerifier;
         private readonly IFacebookTokenVerifier _facebookVerifier;
-        private readonly IDbConnection _db; // scoped connection to allow transactions
         private readonly IFcmNotificationService _fcm;
 
         private static readonly string[] AllowedRoles = new[]
@@ -42,17 +41,16 @@ namespace Marketplace.Api.Controllers
             ICompanyRepository companies,
             IPasswordHasher<MarketplaceUser> hasher,
             IJwtService jwt,
-            IFcmNotificationService fcm,
-            IDbConnection db)
+            IFcmNotificationService fcm)
         {
             _users = users ?? throw new ArgumentNullException(nameof(users));
             _companies = companies ?? throw new ArgumentNullException(nameof(companies));
             _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
             _jwt = jwt ?? throw new ArgumentNullException(nameof(jwt));
-            _db = db ?? throw new ArgumentNullException(nameof(db)); _fcm = fcm;
+            _fcm = fcm;
         }
         [HttpGet("GetAll/{id:long}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin")]
         public async Task<ActionResult<IEnumerable<MarketplaceUser>>> GetAllUser(long id)
         {
             try
@@ -90,7 +88,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpGet("{id:long}")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer,ADMIN", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer,ADMIN", Roles = "admin,editor")]
         public async Task<IActionResult> GetById(long id)
         {
             var isSuperAdmin = IsSuperAdminUser();
@@ -111,7 +109,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpPost("CreateUser")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin")]
         public async Task<IActionResult> Register([FromBody] MarketplaceUser req)
         {
             string? customClaim = HttpContext.User.GetClaimValue("MyCustomClaim");
@@ -132,8 +130,7 @@ namespace Marketplace.Api.Controllers
             var existing = await _users.GetByEmailAsync(email);
             if (existing != null) return Conflict(new { error = "Email exists." });
 
-            if (_db.State != ConnectionState.Open) _db.Open();
-            using var tx = _db.BeginTransaction();
+            using var tx = _users.BeginTransaction();
             try
             {
                 long? companyId = req.CompanyId;
@@ -181,7 +178,7 @@ namespace Marketplace.Api.Controllers
             return Ok(new { success = rowsAffected > 0 });
         }
         [HttpPost("EditUser")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer,ADMIN", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer,ADMIN", Roles = "admin,editor")]
         public async Task<IActionResult> EditUser([FromBody] MarketplaceUser req)
         {
             if (req == null) return BadRequest(new { error = "Request body required." });
@@ -215,8 +212,7 @@ namespace Marketplace.Api.Controllers
             if (!isSuperAdmin && user.CompanyId != currentCompanyId)
                 return Forbid();
 
-            if (_db.State != ConnectionState.Open) _db.Open();
-            using var tx = _db.BeginTransaction();
+            using var tx = _users.BeginTransaction();
             try
             {
                 // Update only editable properties
@@ -265,8 +261,7 @@ namespace Marketplace.Api.Controllers
             var approvedBy = User?.Identity?.Name ?? "system";
             details ??= "User approved";
 
-            if (_db.State != ConnectionState.Open) _db.Open();
-            using var tx = _db.BeginTransaction();
+            using var tx = _users.BeginTransaction();
             try
             {
                 var user = await _users.GetByIdAsync(id);

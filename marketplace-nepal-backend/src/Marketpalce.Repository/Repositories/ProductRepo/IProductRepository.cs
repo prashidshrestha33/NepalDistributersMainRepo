@@ -60,5 +60,12 @@ namespace Marketpalce.Repository.Repositories.ProductRepo
         Task<List<CategoryDto>> GetparentChild(int parentid = 0, long? companyId = null);
         Task<int> AddReviewAsync(ProductReview review);
         Task<bool> UpdateCategoryAsync(int id, CreateCategoryDto dto, string? imageUrl);
+        Task<(int GlobalCatalogCount, int MyProductsCount, int WaitingApprovalCount, int RejectedCount, List<dynamic> TopBrands, List<dynamic> TopManufacturers)> GetDashboardStatsAsync(bool myProducts, string? userEmail, long? companyId);
+        Task<bool> DuplicateProductExistsAsync(string name, int categoryId, int brandId, int? excludeId = null);
+        Task<List<(long UserId, long? CompanyId, string? Email, string? FmcToken)>> GetAdminNotificationRecipientsAsync();
+        Task<(bool Found, bool RequiresStaticApproval, List<(string Type, int StaticId, int CatalogId, string Value)> UnapprovedItems, ProductModel? Product)> ProcessApprovalActionAsync(
+            int id, int actorCompanyId, string actorEmail, string action, string? remarks, bool approveNewStaticValues);
+        Task<List<(long UserId, long? CompanyId, string? Email, string? FmcToken)>> GetProductApprovalRecipientsAsync(long companyId, string? createdBy);
+        Task<List<(long OrderId, string OrderNumber)>> ReleasePendingOrdersForApprovedProductAsync(int productId);
     }
 }

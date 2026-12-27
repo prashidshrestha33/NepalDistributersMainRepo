@@ -54,7 +54,7 @@ export class AuthRoleGuard implements CanActivate {
 
     // 3. Users & Credit Request — only R-Admin, W-Admin, D-Admin, M-Admin (plus Super Admin above)
     if (isRoute('/management/users') || isRoute('/management/credit-request')) {
-      const allowedTypes = ['Manufacturer', 'Wholesaler', 'Distributor', 'Dealer', 'Retailer'];
+      const allowedTypes = ['Manufacturer', 'Wholesaler', 'Distributor', 'Retailer'];
       if (allowedTypes.includes(companyType) && role === 'admin') {
         return true;
       }
@@ -63,7 +63,7 @@ export class AuthRoleGuard implements CanActivate {
 
     // 4. Categories — Wholesaler / Distributor / Manufacturer (and Super Admin)
     if (isRoute('/management/categories')) {
-      if (['Manufacturer', 'Wholesaler', 'Distributor', 'Dealer'].includes(companyType)) {
+      if (['Manufacturer', 'Wholesaler', 'Distributor'].includes(companyType)) {
         return true;
       }
       return this.router.createUrlTree(['/']);
@@ -71,7 +71,7 @@ export class AuthRoleGuard implements CanActivate {
 
     // 5. Products — All non-admin company types (and Super Admin)
     if (isRoute('/management/products')) {
-      if (['Manufacturer', 'Wholesaler', 'Distributor', 'Dealer', 'Retailer'].includes(companyType)) {
+      if (['Manufacturer', 'Wholesaler', 'Distributor', 'Retailer'].includes(companyType)) {
         return true;
       }
       return this.router.createUrlTree(['/']);
@@ -83,7 +83,7 @@ export class AuthRoleGuard implements CanActivate {
       isRoute('/management/orders/track') ||
       isRoute('/management/buyerbids')
     ) {
-      if (['Retailer', 'Wholesaler', 'Distributor', 'Dealer', 'Manufacturer'].includes(companyType)) {
+      if (['Retailer', 'Wholesaler', 'Distributor', 'Manufacturer'].includes(companyType)) {
         return true;
       }
       return this.router.createUrlTree(['/']);
@@ -95,7 +95,7 @@ export class AuthRoleGuard implements CanActivate {
       isRoute('/management/quotations') ||
       isRoute('/management/buyers-requests')
     ) {
-      if (['Manufacturer', 'Wholesaler', 'Distributor', 'Dealer'].includes(companyType)) {
+      if (['Manufacturer', 'Wholesaler', 'Distributor'].includes(companyType)) {
         return true;
       }
       return this.router.createUrlTree(['/']);

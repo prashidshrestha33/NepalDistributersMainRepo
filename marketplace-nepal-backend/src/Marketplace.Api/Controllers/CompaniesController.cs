@@ -216,7 +216,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpGet("{id}/detail")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor", Roles = "admin")]
         public async Task<IActionResult> GetCompanyDetail(int id)
         {
             var result = await _companies.GetCompanyDetailAsync(id);
@@ -228,7 +228,7 @@ namespace Marketplace.Api.Controllers
         [HttpPost("update")]
         [Consumes("multipart/form-data")]
         [RequestSizeLimit(20_000_000)]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer,ADMIN", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer,ADMIN", Roles = "admin")]
         public async Task<IActionResult> UpdateCompany([FromForm] ComponieUpdateCommonModel model)
         {
             if (model?.Company == null)
@@ -337,7 +337,7 @@ namespace Marketplace.Api.Controllers
             }
         }
         [HttpGet("{id}/notifications")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin")]
         public async Task<IActionResult> GetSettings(long id)
         {
             var result = await _companies.GetNotificationSettingsAsync(id);
@@ -345,7 +345,7 @@ namespace Marketplace.Api.Controllers
             return Ok(new { success = true, data = result });
         }
         [HttpPost("notifications/update")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer", Roles = "admin")]
         public async Task<IActionResult> UpdateSettings([FromBody] UpdateNotificationSettingsRequest request)
         {
             await _companies.UpdateNotificationSettingsAsync(request);
@@ -392,7 +392,7 @@ namespace Marketplace.Api.Controllers
         }
 
         [HttpGet("{id:long}/credit-history")]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer,ADMIN", Roles = "admin,editor")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Retailer,ADMIN", Roles = "admin,editor")]
         public async Task<IActionResult> GetCreditHistory(long id, [FromQuery] int? limit = null)
         {
             var isAdmin = string.Equals(User.FindFirst("company_type")?.Value, "ADMIN", StringComparison.OrdinalIgnoreCase)

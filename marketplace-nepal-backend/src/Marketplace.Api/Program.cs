@@ -6,15 +6,26 @@ using Marketpalce.Repository.Repositories.ProductRepo;
 using Marketpalce.Repository.Repositories.StaticValueReop;
 using Marketpalce.Repository.Repositories.UserReop;
 using Marketpalce.Repository.Repositories.FeedbackRepo;
+using Marketpalce.Repository.Repositories.AdvertisementRepo;
+using Marketpalce.Repository.Repositories.CreditRequestRepo;
+using Marketpalce.Repository.Repositories.DashboardRepo;
+using Marketpalce.Repository.Repositories.HomepageRepo;
+using Marketpalce.Repository.Repositories.ImportRepo;
+using Marketplace.Api.Services.AdvertisementService;
 using Marketplace.Api.Services.Company;
+using Marketplace.Api.Services.CreditRequestService;
+using Marketplace.Api.Services.DashboardService;
 using Marketplace.Api.Services.EmailService;
 using Marketplace.Api.Services.FacebookToken;
 using Marketplace.Api.Services.FcmNotificationService;
 using Marketplace.Api.Services.GoogleTokenVerifier;
 using Marketplace.Api.Services.Hassing;
 using Marketplace.Api.Services.Helper;
+using Marketplace.Api.Services.HomepageService;
+using Marketplace.Api.Services.ImportService;
 using Marketplace.Api.Services.Order;
 using Marketplace.Api.Services.FeedbackService;
+using Marketplace.Api.Services.ProductService;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -47,6 +58,11 @@ builder.Services.AddScoped<ICompanyRepository, CompanyRepository>();
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
 builder.Services.AddScoped<ICompanyTypeRepository, CompanyTypeRepository>();
 builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();
+builder.Services.AddScoped<IAdvertisementRepository, AdvertisementRepository>();
+builder.Services.AddScoped<ICreditRequestRepository, CreditRequestRepository>();
+builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
+builder.Services.AddScoped<IHomepageRepository, HomepageRepository>();
+builder.Services.AddScoped<IImportRepository, ImportRepository>();
 
 // --- Services ---
 builder.Services.AddScoped<IJwtService, JwtService>();
@@ -59,6 +75,12 @@ builder.Services.AddTransient<IEmailService, EmailService>();
 builder.Services.AddTransient<IOrderService, OrderService>();
 builder.Services.AddTransient<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<IFeedbackService, FeedbackService>();
+builder.Services.AddScoped<IAdvertisementService, AdvertisementService>();
+builder.Services.AddScoped<ICreditRequestService, CreditRequestService>();
+builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<IHomepageService, HomepageService>();
+builder.Services.AddScoped<IImportService, ImportService>();
+builder.Services.AddScoped<IProductService, ProductService>();
 
 // --- HttpClient for Facebook Graph API ---
 builder.Services.AddHttpClient("facebook", client =>

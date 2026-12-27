@@ -39,6 +39,10 @@ namespace Marketplace.Api.Services.Order
         Task<bool> BuyerRejectCustomRequestAsync(long requestId, long buyerCompanyId);
         Task<(int NewRequestsCount, int NewBidsCount, List<dynamic> RecentRequests, List<dynamic> RecentBids)> GetLoginActivitySummaryAsync(long companyId, string companyType, DateTimeOffset since);
         Task<IEnumerable<dynamic>> GetAdminTransactionsAsync();
+        Task<string?> ValidateCreditsAsync(long? sellerCompanyId, long? buyerCompanyId);
+        Task<string?> ValidateQuoteApprovalCreditsAsync(long quoteId, long buyerCompanyId);
+        Task<string?> ValidateSellerCustomRequestCreditsAsync(long requestId, long sellerCompanyId);
+        Task<string?> ValidateBuyerCustomRequestCreditsAsync(long requestId, long buyerCompanyId);
 
     }
 
@@ -404,6 +408,42 @@ namespace Marketplace.Api.Services.Order
 
         public Task<IEnumerable<dynamic>> GetAdminTransactionsAsync()
             => _repository.GetAdminTransactionsAsync();
+
+        public async Task<string?> ValidateCreditsAsync(long? sellerCompanyId, long? buyerCompanyId)
+        {
+            var (sellerReq, buyerReq) = await _repository.GetCreditRequirementsAsync();
+            if (buyerCompanyId.HasValue && buyerCompanyId.Value > 0)
+            {
+                var buyerCredits = await _repository.GetCompanyCreditsAsync(buyerCompanyId.Value);
+                if (buyerCredits < buyerReq)
+                    return $"Insufficient buyer credits. At least {buyerReq} credit(s) required (current balance: {buyerCredits}).";
+            }
+            if (sellerCompanyId.HasValue && sellerCompanyId.Value > 0)
+            {
+                var sellerCredits = await _repository.GetCompanyCreditsAsync(sellerCompanyId.Value);
+                if (sellerCredits < sellerReq)
+                    return $"Insufficient seller credits. At least {sellerReq} credit(s) required (current balance: {sellerCredits}).";
+            }
+            return null;
+        }
+
+        public async Task<string?> ValidateQuoteApprovalCreditsAsync(long quoteId, long buyerCompanyId)
+        {
+            var sellerId = await _repository.GetQuoteSellerCompanyIdAsync(quoteId);
+            return await ValidateCreditsAsync(sellerId, buyerCompanyId);
+        }
+
+        public async Task<string?> ValidateSellerCustomRequestCreditsAsync(long requestId, long sellerCompanyId)
+        {
+            var buyerId = await _repository.GetCustomRequestBuyerCompanyIdAsync(requestId);
+            return await ValidateCreditsAsync(sellerCompanyId, buyerId);
+        }
+
+        public async Task<string?> ValidateBuyerCustomRequestCreditsAsync(long requestId, long buyerCompanyId)
+        {
+            var sellerId = await _repository.GetCustomRequestSellerCompanyIdAsync(requestId);
+            return await ValidateCreditsAsync(sellerId, buyerCompanyId);
+        }
 
     }
 }

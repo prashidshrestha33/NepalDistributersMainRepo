@@ -229,7 +229,7 @@ export class CompanyComponent implements OnInit {
   }
   getImageUrl(imageName?: string): string {
     return imageName
-      ? `${environment.apiBaseUrl}/api/CompanyFile?fileName=${encodeURIComponent(imageName)}`
+      ? `${environment.apiBaseUrl}/api/CompanyFile?fileName=${encodeURIComponent(imageName)}&path=ComponeyDetails`
       : 'assets/images/no-image.png';
   }
 
@@ -533,8 +533,8 @@ export class CompanyComponent implements OnInit {
         || (c.approveFg || '').toUpperCase() === 'S';
       const ct = (c.companyType || '').toLowerCase().trim();
       const matchesType = !this.typeFilter
-        || (this.typeFilter === 'dealer'
-          ? ['dealer', 'diller', 'distributor', 'distributer'].includes(ct)
+        || (this.typeFilter === 'distributor'
+          ? ['distributor', 'distributer'].includes(ct)
           : ct === this.typeFilter);
       return matchesTerm && matchesStatus && matchesType;
     });
@@ -706,8 +706,8 @@ export class CompanyComponent implements OnInit {
   getLowerHierarchyTypes(companyType?: string): string[] {
     const t = (companyType || '').toLowerCase().trim();
     if (t === 'wholesaler') return ['Retailer'];
-    if (t === 'distributor' || t === 'distributer' || t === 'dealer') return ['Retailer', 'Wholesaler'];
-    if (t === 'manufacturer') return ['Retailer', 'Wholesaler', 'Distributor', 'Dealer'];
+    if (t === 'distributor' || t === 'distributer') return ['Retailer', 'Wholesaler'];
+    if (t === 'manufacturer') return ['Retailer', 'Wholesaler', 'Distributor'];
     return [];
   }
 
@@ -728,6 +728,14 @@ export class CompanyComponent implements OnInit {
       },
       error: (err) => console.error('Failed to load order access config:', err)
     });
+  }
+
+  isHierarchyTierActive(tier: 'manufacturer' | 'distributor' | 'wholesaler' | 'retailer'): boolean {
+    const t = (this.orderAccessCompanyType || '').trim().toLowerCase();
+    if (tier === 'distributor') {
+      return t === 'distributor' || t === 'distributer';
+    }
+    return t === tier;
   }
 
   toggleOrderAccessType(type: string, checked: boolean): void {
