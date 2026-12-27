@@ -55,6 +55,11 @@ export class CompanyComponent implements OnInit {
   suspendReason = '';
   suspendUntil = '';
   suspendingCompany = false;
+  showKycModal = false;
+  kycCompanyId: number | null = null;
+  kycCompanyName = '';
+  kycNote = '';
+  savingKyc = false;
   company: company[] = [];
   StaticValue: StaticValue[] = [];
   selectedStaticValueId: string = '';
@@ -450,6 +455,52 @@ export class CompanyComponent implements OnInit {
         this.suspendingCompany = false;
         console.error('Failed to suspend Company:', err);
         this.error = 'Failed to suspend Company. Please try again.';
+      }
+    });
+  }
+
+  // ===================== KYC REQUIRED (K) MODAL =====================
+  openKycModal(companyId: number, companyName: string): void {
+    this.kycCompanyId = companyId;
+    this.kycCompanyName = companyName;
+    this.kycNote = '';
+    this.showKycModal = true;
+  }
+
+  closeKycModal(): void {
+    this.showKycModal = false;
+    this.kycCompanyId = null;
+    this.kycCompanyName = '';
+  }
+
+  confirmKycRequired(): void {
+    if (!this.kycCompanyId) return;
+    if (!this.kycNote.trim()) {
+      alert('Please enter a KYC requirement note.');
+      return;
+    }
+
+    this.savingKyc = true;
+    const req: ApproveCompanyRequest = {
+      companyId: this.kycCompanyId,
+      approveFg: 'K',
+      rejectComment: this.kycNote.trim(),
+      suspendTs: null,
+      assignCategory: ''
+    };
+
+    this.CompanyService.ApproveCompany(req).subscribe({
+      next: () => {
+        this.savingKyc = false;
+        this.closeKycModal();
+        this.loadCompanys();
+        this.successMessage2 = `${this.kycCompanyName} has been marked as KYC Required.`;
+        this.successModal2 = true;
+      },
+      error: (err) => {
+        this.savingKyc = false;
+        console.error('Failed to set KYC Required:', err);
+        alert(err?.error?.message || 'Failed to update company KYC status.');
       }
     });
   }

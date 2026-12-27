@@ -56,7 +56,10 @@ export class QuotationsComponent implements OnInit {
 
   // --- TABS & HISTORY STATE ---
   activeTab: 'pending' | 'sent' = 'pending';
+  viewMode: 'list' | 'grid' = 'list';
+  sentStatusFilter: 'all' | 'open' | 'approved' | 'rejected' | 'other_approved' = 'all';
   sentQuotations: any[] = [];
+  groupedSentQuotations: any[] = [];
 
   constructor(private mgtService: QuotationService) { }
 
@@ -199,10 +202,40 @@ export class QuotationsComponent implements OnInit {
   // 3. SENT HISTORY LOGIC
   // ===================================
   loadSentHistory() {
+    const tokenString = localStorage.getItem('userClaims') || sessionStorage.getItem('userClaims');
+    if (tokenString) {
+      const token = JSON.parse(tokenString);
+      this.sellerCompanyId = +token.company_id;
+    }
     this.loading = true;
     this.mgtService.getSentQuotations(this.sellerCompanyId).subscribe({
       next: (res) => {
         this.sentQuotations = (res.data || res.result || res) as any[];
+        const map = new Map<number, any>();
+        for (const row of this.sentQuotations) {
+          const qid = row.quoteId;
+          if (!map.has(qid)) {
+            map.set(qid, {
+              quoteId: qid,
+              quoteNumber: row.quoteNumber,
+              orderId: row.orderId,
+              orderNumber: row.orderNumber || (row.orderId ? `ORD-${row.orderId}` : `QT-${qid}`),
+              shippingAddress: row.shippingAddress || 'Store Pickup',
+              deliveryCharge: Number(row.deliveryCharge) || 0,
+              status: (row.status || 'open').toLowerCase(),
+              createdAt: row.createdAt,
+              items: []
+            });
+          }
+          map.get(qid).items.push({
+            productName: row.productName,
+            quotedQuantity: Number(row.quotedQuantity) || 0,
+            unitRate: Number(row.unitRate) || 0,
+            totalAmount: Number(row.totalAmount) || 0,
+            itemNote: row.itemNote || ''
+          });
+        }
+        this.groupedSentQuotations = Array.from(map.values());
         this.loading = false;
       },
       error: (err) => {
@@ -210,6 +243,23 @@ export class QuotationsComponent implements OnInit {
         this.loading = false;
       }
     });
+  }
+
+  get filteredSentQuotations(): any[] {
+    const query = this.searchQuery?.trim().toLowerCase();
+    return this.groupedSentQuotations.filter(q => {
+      const matchesStatus = this.sentStatusFilter === 'all' || q.status === this.sentStatusFilter;
+      const matchesSearch = !query ||
+        q.orderNumber?.toLowerCase().includes(query) ||
+        q.quoteNumber?.toLowerCase().includes(query) ||
+        q.shippingAddress?.toLowerCase().includes(query);
+      return matchesStatus && matchesSearch;
+    });
+  }
+
+  getSentQuoteTotal(q: any): number {
+    const itemsSum = (q.items || []).reduce((s: number, i: any) => s + (Number(i.totalAmount) || 0), 0);
+    return itemsSum + (Number(q.deliveryCharge) || 0);
   }
 
   draftSavedMessage: string | null = null;
@@ -231,6 +281,7 @@ export class QuotationsComponent implements OnInit {
       item.unitRate = item.unitRate || null;
       item.hasVat = item.hasVat || false;
       item.quoteQuantity = item.requestedQuantity;
+      item.note = item.note || '';
       item.selected = true;
     });
 
@@ -253,6 +304,7 @@ export class QuotationsComponent implements OnInit {
               item.unitRate = savedItem.unitRate;
               item.hasVat = savedItem.hasVat;
               if (savedItem.quoteQuantity) item.quoteQuantity = savedItem.quoteQuantity;
+              if (savedItem.note !== undefined) item.note = savedItem.note;
               if (savedItem.selected !== undefined) item.selected = savedItem.selected;
             }
           });
@@ -281,6 +333,7 @@ export class QuotationsComponent implements OnInit {
         unitRate: i.unitRate,
         hasVat: i.hasVat,
         quoteQuantity: i.quoteQuantity,
+        note: i.note || '',
         selected: i.selected
       }))
     };
@@ -383,7 +436,8 @@ export class QuotationsComponent implements OnInit {
       orderItemId: i.orderItemId,
       productId: i.productId,
       quantity: i.quoteQuantity,
-      unitRate: i.unitRate
+      unitRate: i.unitRate,
+      note: i.note || ''
     }));
 
     const payload = {

@@ -42,10 +42,11 @@
           <span class="rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider"
             [ngClass]="{
               'bg-amber-50 text-amber-700 border border-amber-200': req.status === 'pending_seller_approval',
+              'bg-indigo-50 text-indigo-700 border border-indigo-200': req.status === 'pending_buyer_approval',
               'bg-emerald-50 text-emerald-700 border border-emerald-200': req.status === 'approved',
               'bg-rose-50 text-rose-700 border border-rose-200': req.status === 'rejected'
             }">
-            {{ req.status === 'pending_seller_approval' ? 'Pending Approval' : (req.status | titlecase) }}
+            {{ req.status === 'pending_seller_approval' ? 'Pending Approval' : req.status === 'pending_buyer_approval' ? 'Awaiting Buyer' : (req.status | titlecase) }}
           </span>
         </div>
       </div>

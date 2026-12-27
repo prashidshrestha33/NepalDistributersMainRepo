@@ -85,7 +85,10 @@ namespace Marketplace.Api.Controllers
              if (item == null || string.IsNullOrWhiteSpace(item.StaticValueKey))
                 return BadRequest("Invalid data.");
             StaticValue req = _moduleToCommon.Map<StaticValue>(item);
-            req.ApproveFg = string.IsNullOrWhiteSpace(item.ApproveFg) ? "N" : item.ApproveFg;
+            var isAdmin = string.Equals(User.FindFirstValue("company_type"), "ADMIN", StringComparison.OrdinalIgnoreCase);
+            req.ApproveFg = string.IsNullOrWhiteSpace(item.ApproveFg) ? (isAdmin ? "Y" : "N") : item.ApproveFg;
+            if (long.TryParse(User.FindFirstValue("company_id"), out var cid) && cid > 0)
+                req.CompanyId = cid;
             var success = await _repo.CreateAsync(req);
             if (success)
                 return CreatedAtAction(nameof(GetStaticValue), new { key = item.StaticValueKey }, item);
@@ -164,6 +167,16 @@ namespace Marketplace.Api.Controllers
     .ToList();
             var item = await _repo.GetAsync(filter, roles);
             if (item == null) return NotFound();
+            var isAdmin = string.Equals(User.FindFirstValue("company_type"), "ADMIN", StringComparison.OrdinalIgnoreCase);
+            if (!isAdmin)
+            {
+                long.TryParse(User.FindFirstValue("company_id"), out var cid);
+                item = item.Where(x =>
+                {
+                    var fg = (x.ApproveFg ?? "Y").Trim().ToUpperInvariant();
+                    return fg == "Y" || (fg == "N" && x.CompanyId.HasValue && x.CompanyId.Value == cid);
+                }).ToList();
+            }
             return Ok(item);
         }
 
@@ -172,6 +185,16 @@ namespace Marketplace.Api.Controllers
         public async Task<ActionResult<IEnumerable<StaticValue>>> GetStaticValueAll(string catagoryid)
         {
             var items = await _repo.ListAllAsync(catagoryid);
+            var isAdmin = string.Equals(User.FindFirstValue("company_type"), "ADMIN", StringComparison.OrdinalIgnoreCase);
+            if (!isAdmin)
+            {
+                long.TryParse(User.FindFirstValue("company_id"), out var cid);
+                items = items.Where(x =>
+                {
+                    var fg = (x.ApproveFg ?? "Y").Trim().ToUpperInvariant();
+                    return fg == "Y" || (fg == "N" && x.CompanyId.HasValue && x.CompanyId.Value == cid);
+                }).ToList();
+            }
             return Ok(items);
         }
 

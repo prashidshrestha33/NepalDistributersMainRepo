@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import * as L from 'leaflet'; // 👈 FREE LEAFLET IMPORT
+import Swal from 'sweetalert2';
 
 import { OrderService } from '../../../../services/management/management.service';
 import { CompanyService } from '../../../../services/management/company.service';
@@ -369,21 +370,32 @@ export class OrderFormComponent implements OnInit, AfterViewInit {
   // ==========================================
   // SUBMIT ORDER (No Price Included!)
   // ==========================================
-  onSubmit() {
+  async onSubmit() {
     const rawValue = this.form.getRawValue();
     
     if (!rawValue.shippingAddress || !rawValue.shippingAddress.trim()) {
-      this.error = "Shipping address is required.";
+      Swal.fire('Missing Address', 'Shipping address is required.', 'warning');
       return;
     }
     if (!rawValue.google_map_location || !rawValue.google_map_location.trim()) {
-      this.error = "Location coordinates are required.";
+      Swal.fire('Missing Location', 'Location coordinates are required.', 'warning');
       return;
     }
     if (this.tempOrderItems.length === 0) {
-      this.error = "Please add at least one product.";
+      Swal.fire('No Products', 'Please add at least one product.', 'warning');
       return;
     }
+
+    const confirmRes = await Swal.fire({
+      title: 'Place Order?',
+      text: `Submit order ${rawValue.orderNumber} with ${this.tempOrderItems.length} item(s)?`,
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#0d9488',
+      cancelButtonColor: '#64748b',
+      confirmButtonText: 'Yes, Place Order'
+    });
+    if (!confirmRes.isConfirmed) return;
 
     this.loading = true;
     this.error = null;
@@ -404,22 +416,26 @@ export class OrderFormComponent implements OnInit, AfterViewInit {
       items: this.tempOrderItems
     };
     
-    console.log('[ORDER PAYLOAD]', JSON.stringify(orderPayload, null, 2));
     this.orderService.createOrder(orderPayload).subscribe({
       next: () => {
         this.loading = false;
         this.error = null;
-        this.orderSuccessMessage = 'Your order has been placed.';
         this.tempOrderItems = [];
         this.form.patchValue({
           orderNumber: 'ORD-' + Math.floor(100000 + Math.random() * 900000),
           remarks: ''
         });
+        Swal.fire({
+          title: 'Order Placed!',
+          text: 'Your order has been placed.',
+          icon: 'success',
+          confirmButtonColor: '#0d9488'
+        });
       },
       error: (err) => {
-        this.error = 'Failed to create quotation. Please try again.';
-        console.error('Error creating quote:', err);
+        console.error('Error creating order:', err);
         this.loading = false;
+        Swal.fire('Error', err?.error?.message || 'Failed to place order. Please try again.', 'error');
       }
     });
   }

@@ -77,9 +77,9 @@
               [ngClass]="{
                 'saas-badge-success': Company.approveFg?.toUpperCase() === 'Y',
                 'saas-badge-danger': Company.approveFg?.toUpperCase() === 'N' || Company.approveFg?.toUpperCase() === 'S',
-                'saas-badge-warning': !Company.approveFg
+                'saas-badge-warning': !Company.approveFg || Company.approveFg?.toUpperCase() === 'K'
               }">
-              {{ Company.approveFg?.toUpperCase() === 'Y' ? 'Approved' : Company.approveFg?.toUpperCase() === 'S' ? 'Suspended' : Company.approveFg?.toUpperCase() === 'N' ? 'Rejected' : 'Pending' }}
+              {{ Company.approveFg?.toUpperCase() === 'Y' ? 'Approved' : Company.approveFg?.toUpperCase() === 'S' ? 'Suspended' : Company.approveFg?.toUpperCase() === 'K' ? 'KYC Required' : Company.approveFg?.toUpperCase() === 'N' ? 'Rejected' : 'Pending' }}
             </span>
           </div>
 
@@ -133,6 +133,10 @@
               <button *ngIf="isAdmin && Company.approveFg?.toUpperCase() === 'Y' && Company.companyType?.toUpperCase() !== 'ADMIN'" (click)="openSuspendModal(Company.id!, Company.name || '')" title="Suspend Company"
                 class="saas-icon-btn bg-rose-50 text-rose-600 hover:bg-rose-100">
                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" /></svg>
+              </button>
+              <button *ngIf="isAdmin && Company.approveFg?.toUpperCase() !== 'K' && Company.companyType?.toUpperCase() !== 'ADMIN'" (click)="openKycModal(Company.id!, Company.name || '')" title="Request KYC (K)"
+                class="saas-icon-btn bg-amber-50 text-amber-700 hover:bg-amber-100">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
               </button>
               <button (click)="openCompanyProfile(Company.id!)" title="View Profile"
                 class="saas-icon-btn bg-slate-100 text-slate-600 hover:bg-brand-50 hover:text-brand-600">
@@ -210,9 +214,9 @@
                 <span [ngClass]="{
                     'saas-badge-success': Company.approveFg?.toUpperCase() === 'Y',
                     'saas-badge-danger': Company.approveFg?.toUpperCase() === 'N' || Company.approveFg?.toUpperCase() === 'S',
-                    'saas-badge-warning': !Company.approveFg
+                    'saas-badge-warning': !Company.approveFg || Company.approveFg?.toUpperCase() === 'K'
                   }">
-                  {{ Company.approveFg?.toUpperCase() === 'Y' ? 'Approved' : Company.approveFg?.toUpperCase() === 'S' ? 'Suspended' : Company.approveFg?.toUpperCase() === 'N' ? 'Rejected' : 'Pending' }}
+                  {{ Company.approveFg?.toUpperCase() === 'Y' ? 'Approved' : Company.approveFg?.toUpperCase() === 'S' ? 'Suspended' : Company.approveFg?.toUpperCase() === 'K' ? 'KYC Required' : Company.approveFg?.toUpperCase() === 'N' ? 'Rejected' : 'Pending' }}
                 </span>
               </td>
               <td class="text-xs text-slate-500">
@@ -236,6 +240,10 @@
                   <button *ngIf="isAdmin && Company.approveFg?.toUpperCase() === 'Y' && Company.companyType?.toUpperCase() !== 'ADMIN'" (click)="openSuspendModal(Company.id!, Company.name || '')" title="Suspend Company"
                     class="saas-icon-btn bg-rose-50 text-rose-600 hover:bg-rose-100">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" /></svg>
+                  </button>
+                  <button *ngIf="isAdmin && Company.approveFg?.toUpperCase() !== 'K' && Company.companyType?.toUpperCase() !== 'ADMIN'" (click)="openKycModal(Company.id!, Company.name || '')" title="Request KYC (K)"
+                    class="saas-icon-btn bg-amber-50 text-amber-700 hover:bg-amber-100">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                   </button>
                   <button (click)="openCompanyProfile(Company.id!)" title="View Profile"
                     class="saas-icon-btn bg-slate-100 text-slate-600 hover:bg-brand-50 hover:text-brand-600">
@@ -431,6 +439,38 @@
         <button (click)="confirmSuspend()" [disabled]="suspendingCompany || !suspendReason.trim()"
           class="saas-btn bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50">
           {{ suspendingCompany ? 'Suspending...' : 'Confirm Suspend' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- KYC Required (K) Modal -->
+  <div *ngIf="showKycModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-theme-lg w-full max-w-md p-6 space-y-5">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 class="font-display text-lg font-bold text-slate-900">Require Further KYC</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Company: <span class="font-semibold text-slate-800">{{ kycCompanyName }}</span></p>
+        </div>
+        <button type="button" (click)="closeKycModal()" class="saas-icon-btn">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+          KYC Requirement Note <span class="text-rose-500">*</span>
+        </label>
+        <textarea [(ngModel)]="kycNote" rows="3" placeholder="Describe what KYC documents or details need to be updated..."
+          class="saas-input h-auto py-3 resize-none"></textarea>
+        <p class="text-[11px] text-slate-400 mt-1">
+          The company will still be able to log in, but will only have access to Dashboard and Company Profile Edit until approved.
+        </p>
+      </div>
+      <div class="flex justify-end gap-2.5">
+        <button type="button" (click)="closeKycModal()" class="saas-btn-secondary">Cancel</button>
+        <button type="button" (click)="confirmKycRequired()" [disabled]="savingKyc || !kycNote.trim()"
+          class="saas-btn bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50">
+          {{ savingKyc ? 'Saving...' : 'Mark KYC Required' }}
         </button>
       </div>
     </div>

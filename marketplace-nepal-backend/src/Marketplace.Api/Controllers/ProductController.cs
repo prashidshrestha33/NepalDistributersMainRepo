@@ -634,6 +634,63 @@ namespace Marketplace.Api.Controllers
 
                 if (request.Action == "Approved")
                 {
+                    var unapprovedStaticItems = new List<(string Type, int StaticId, int CatalogId, string Value)>();
+
+                    if (product.BrandId > 0)
+                    {
+                        var b = await _db.QueryFirstOrDefaultAsync<dynamic>(
+                            "SELECT static_id AS StaticId, Catalog_id AS CatalogId, static_value AS Value, ISNULL(approve_fg, 'Y') AS ApproveFg FROM dbo.static_value WHERE static_id = @Id",
+                            new { Id = product.BrandId }, tx);
+                        if (b != null && !string.Equals((string)b.ApproveFg, "Y", StringComparison.OrdinalIgnoreCase))
+                            unapprovedStaticItems.Add(("Brand", (int)b.StaticId, (int)b.CatalogId, (string)b.Value));
+                    }
+
+                    if (product.ManufacturerId > 0)
+                    {
+                        var m = await _db.QueryFirstOrDefaultAsync<dynamic>(
+                            "SELECT static_id AS StaticId, Catalog_id AS CatalogId, static_value AS Value, ISNULL(approve_fg, 'Y') AS ApproveFg FROM dbo.static_value WHERE static_id = @Id",
+                            new { Id = product.ManufacturerId }, tx);
+                        if (m != null && !string.Equals((string)m.ApproveFg, "Y", StringComparison.OrdinalIgnoreCase))
+                            unapprovedStaticItems.Add(("Manufacture", (int)m.StaticId, (int)m.CatalogId, (string)m.Value));
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(product.Unit))
+                    {
+                        var u = await _db.QueryFirstOrDefaultAsync<dynamic>(@"
+                            SELECT TOP 1 s.static_id AS StaticId, s.Catalog_id AS CatalogId, s.static_value AS Value, ISNULL(s.approve_fg, 'Y') AS ApproveFg
+                            FROM dbo.static_value s
+                            INNER JOIN dbo.static_value_cataglog c ON c.Catalog_id = s.Catalog_id
+                            WHERE LOWER(c.Catalog_Name) = 'units' AND (s.static_value = @Unit OR s.static_data = @Unit)",
+                            new { Unit = product.Unit }, tx);
+                        if (u != null && !string.Equals((string)u.ApproveFg, "Y", StringComparison.OrdinalIgnoreCase))
+                            unapprovedStaticItems.Add(("Unit", (int)u.StaticId, (int)u.CatalogId, (string)u.Value));
+                    }
+
+                    if (unapprovedStaticItems.Count > 0)
+                    {
+                        if (!request.ApproveNewStaticValues)
+                        {
+                            tx.Rollback();
+                            return Conflict(new
+                            {
+                                requiresStaticApproval = true,
+                                unapprovedItems = unapprovedStaticItems.Select(x => new
+                                {
+                                    type = x.Type,
+                                    staticId = x.StaticId,
+                                    catalogId = x.CatalogId,
+                                    value = x.Value
+                                }),
+                                message = "This product uses newly added unapproved Brand/Manufacture/Unit value(s)."
+                            });
+                        }
+
+                        var idsToApprove = unapprovedStaticItems.Select(x => x.StaticId).Distinct().ToList();
+                        await _db.ExecuteAsync(
+                            "UPDATE dbo.static_value SET approve_fg = 'Y' WHERE static_id IN @Ids",
+                            new { Ids = idsToApprove }, tx);
+                    }
+
                     await repositorysitory.ApproveProductAsync(
                         id,
                         (product.CompanyId ?? companyId),

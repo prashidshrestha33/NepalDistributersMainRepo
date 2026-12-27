@@ -1,8 +1,11 @@
 import { Component, OnInit } from '@angular/core';
 import { SidebarService } from '../../services/sidebar.service';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { Observable } from 'rxjs';
+import Swal from 'sweetalert2';
+import { AuthService } from '../../services/auth.service';
+import { QuotationService } from '../../services/management/management.service';
 
 // Layout components
 import { AppSidebarComponent } from '../app-sidebar/app-sidebar.component';
@@ -63,7 +66,10 @@ export class AppLayoutComponent implements OnInit {
   showNotificationSettings$: Observable<number | null>; 
   constructor(
     public sidebarService: SidebarService,
-    public ui: UiService
+    public ui: UiService,
+    private authService: AuthService,
+    private quotationService: QuotationService,
+    private router: Router
   ) {
     // Sidebar state
     this.isExpanded$ = this.sidebarService.isExpanded$;
@@ -93,6 +99,107 @@ export class AppLayoutComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.showKycRequiredPopupIfNeeded();
+    this.showPostLoginPopupIfNeeded();
+  }
+
+  private showKycRequiredPopupIfNeeded(): void {
+    const claims = this.authService.getTokenClaims();
+    const approveFg = (claims?.approve_fg || '').toLowerCase();
+    const companyType = (claims?.company_type || '').toUpperCase();
+    if (approveFg !== 'k' || companyType === 'ADMIN') return;
+
+    const kycNote = claims?.kyc_note || 'Please update your company KYC details and documents for verification.';
+    const companyId = this.authService.getCompanyId();
+
+    Swal.fire({
+      title: 'Further KYC Required',
+      html: `<p style="font-size:13px;color:#475569;margin-bottom:8px;">Your company requires further KYC verification before you can access all features.</p>
+             <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;text-align:left;font-size:12px;color:#92400e;">
+               <strong>Admin Note:</strong> ${kycNote}
+             </div>
+             <p style="font-size:11px;color:#64748b;margin-top:8px;">You currently have access to Dashboard and Company Profile Edit (all fields except email).</p>`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Edit Company Profile',
+      cancelButtonText: 'Stay on Dashboard',
+      confirmButtonColor: '#d97706'
+    }).then((result) => {
+      if (result.isConfirmed && companyId) {
+        this.ui.openCompanyProfile(companyId);
+      }
+    });
+  }
+
+  private showPostLoginPopupIfNeeded(): void {
+    if (sessionStorage.getItem('showPostLoginSummary') !== '1') return;
+    sessionStorage.removeItem('showPostLoginSummary');
+
+    const { companyType } = this.authService.getUserRoleAndCompanyType();
+    const ct = (companyType || '').toUpperCase();
+    if (!ct || ct === 'ADMIN') return;
+
+    const since = localStorage.getItem('lastLogoutAt') || undefined;
+    this.quotationService.getLoginSummary(since).subscribe({
+      next: (res: any) => {
+        const newRequests = Number(res?.newRequestsCount ?? 0);
+        const newBids = Number(res?.newBidsCount ?? 0);
+        const recentRequests: any[] = res?.recentRequests || [];
+        const recentBids: any[] = res?.recentBids || [];
+
+        const isRetailer = ct === 'RETAILER';
+        if (!isRetailer && newRequests > 0) {
+          const rowsHtml = recentRequests.map((r: any) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:6px;background:#f8fafc;text-align:left;">
+              <div>
+                <div style="font-weight:700;font-size:12px;color:#0f172a;">${r.orderNumber || ('ORD-' + r.orderId)}</div>
+                <div style="font-size:11px;color:#64748b;">${r.productSummary || 'Quotation Items'}</div>
+              </div>
+              <span style="font-size:10px;font-weight:700;color:#0f766e;background:#ccfbf1;padding:2px 8px;border-radius:9999px;">${r.itemCount || 1} item(s)</span>
+            </div>`).join('');
+
+          Swal.fire({
+            title: 'Quotation Requests Since Logout',
+            html: `<p style="font-size:13px;color:#475569;margin-bottom:10px;">Since you logged out, there have been <strong>${newRequests}</strong> quotation request${newRequests === 1 ? '' : 's'}:</p>
+                   <div style="max-height:200px;overflow-y:auto;">${rowsHtml}</div>`,
+            icon: 'info',
+            showCancelButton: true,
+            confirmButtonText: 'Go to Quotation',
+            cancelButtonText: 'Later',
+            confirmButtonColor: '#0d9488'
+          }).then((result) => {
+            if (result.isConfirmed) {
+              this.router.navigate(['/management/quotations']);
+            }
+          });
+        } else if (newBids > 0) {
+          const rowsHtml = recentBids.map((b: any) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:6px;background:#f8fafc;text-align:left;">
+              <div>
+                <div style="font-weight:700;font-size:12px;color:#0f172a;">${b.orderNumber || ('ORD-' + b.orderId)}</div>
+                <div style="font-size:11px;color:#64748b;">${b.quoteNumber || 'New Bid'}</div>
+              </div>
+              <span style="font-size:10px;font-weight:700;color:#4338ca;background:#e0e7ff;padding:2px 8px;border-radius:9999px;">Open</span>
+            </div>`).join('');
+
+          Swal.fire({
+            title: 'New Bids Since Logout',
+            html: `<p style="font-size:13px;color:#475569;margin-bottom:10px;">Since you logged out, you have <strong>${newBids}</strong> new bid${newBids === 1 ? '' : 's'}:</p>
+                   <div style="max-height:200px;overflow-y:auto;">${rowsHtml}</div>`,
+            icon: 'info',
+            showCancelButton: true,
+            confirmButtonText: 'Go to Bids',
+            cancelButtonText: 'Later',
+            confirmButtonColor: '#0d9488'
+          }).then((result) => {
+            if (result.isConfirmed) {
+              this.router.navigate(['/management/BuyerBids']);
+            }
+          });
+        }
+      },
+      error: () => {}
+    });
   }
 
   // 🔙 Back navigation

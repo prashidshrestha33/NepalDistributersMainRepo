@@ -543,7 +543,7 @@ removeProduct(product: Product) {
   this.approveProduct(product);
 }
 
-onApproveSave(event: { status: string; reason?: string; email?: string }) {
+onApproveSave(event: { status: string; reason?: string; email?: string }, approveNewStaticValues = false) {
   if (!this.approveProductData) return;
 
   const email = event.email || '';
@@ -553,7 +553,8 @@ onApproveSave(event: { status: string; reason?: string; email?: string }) {
     id: this.approveProductData.id,
     action: event.status,
     remarks: event.reason || '',
-    email: email
+    email: email,
+    approveNewStaticValues
   };
 
   this.productService.ApprovedProductById(this.approveProductData.id, payload).subscribe({
@@ -579,6 +580,27 @@ onApproveSave(event: { status: string; reason?: string; email?: string }) {
       this.showSnackbar(msg, type);
     },
     error: (err) => {
+      if (err?.status === 409 && err?.error?.requiresStaticApproval) {
+        const items: any[] = err.error.unapprovedItems || [];
+        const listText = items.map(i => `${i.type}: "${i.value}"`).join(', ');
+        Swal.fire({
+          title: 'Unapproved Lookup Value(s)',
+          html: `<p style="font-size:13px;color:#475569;">There is a new added value: <strong>${listText}</strong>.</p>
+                 <p style="font-size:13px;color:#475569;margin-top:6px;">Do you want to approve this value and approve the product?</p>`,
+          icon: 'question',
+          showCancelButton: true,
+          confirmButtonText: 'Yes, Approve Both',
+          cancelButtonText: 'No',
+          confirmButtonColor: '#059669'
+        }).then(res => {
+          if (res.isConfirmed) {
+            this.onApproveSave(event, true);
+          } else {
+            this.showSnackbar('Product cannot be approved until the Brand/Manufacture/Unit is approved or changed.', 'warning');
+          }
+        });
+        return;
+      }
       console.error('Error updating product status:', err);
       this.showSnackbar('Operation failed', 'error');
     },

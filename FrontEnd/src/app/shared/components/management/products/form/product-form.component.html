@@ -199,7 +199,21 @@
 
             <!-- Brand -->
             <div class="space-y-1.5 relative">
-              <label class="block text-sm font-bold text-gray-700">Brand <span class="text-red-500">*</span></label>
+              <div class="flex items-center justify-between">
+                <label class="block text-sm font-bold text-gray-700">Brand <span class="text-red-500">*</span></label>
+                <button type="button" (click)="showAddBrand = !showAddBrand"
+                  class="text-xs font-bold text-brand-600 hover:text-brand-700 hover:underline">
+                  {{ showAddBrand ? 'Cancel' : '+ Add' }}
+                </button>
+              </div>
+              <div *ngIf="showAddBrand" class="flex items-center gap-2 mb-1.5">
+                <input type="text" [formControl]="newBrandControl" placeholder="Enter new brand (e.g. LG)"
+                  class="flex-1 bg-white border border-brand-300 text-gray-900 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20" />
+                <button type="button" (click)="saveQuickStaticValue('brand')" [disabled]="addingBrand || !newBrandControl.value?.trim()"
+                  class="px-3 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold hover:bg-brand-700 disabled:opacity-50">
+                  {{ addingBrand ? 'Adding...' : 'Add' }}
+                </button>
+              </div>
               <div class="relative">
                 <input type="text" [formControl]="brandControl" placeholder="Select brand..."
                   (focus)="showBrandMenu = true"
@@ -210,8 +224,10 @@
               <div *ngIf="showBrandMenu && filteredBrands.length > 0"
                 class="absolute z-[30] w-full bottom-full mb-2 bg-white border border-gray-100 rounded-xl shadow-xl max-h-48 overflow-auto py-2">
                 <button type="button" *ngFor="let brand of filteredBrands" (click)="selectBrand(brand)"
-                  class="w-full text-left px-4 py-2 hover:bg-gray-50 text-sm font-medium text-gray-700 border-b border-gray-50 last:border-0">{{
-                  brand.staticValueKey }}</button>
+                  class="w-full text-left px-4 py-2 hover:bg-gray-50 text-sm font-medium text-gray-700 border-b border-gray-50 last:border-0 flex items-center justify-between">
+                  <span>{{ brand.staticValueKey }}</span>
+                  <span *ngIf="((brand.approveFg ?? '') + '').toUpperCase() === 'N'" class="text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">Pending</span>
+                </button>
               </div>
               <span *ngIf="isFieldInvalid('brandId')" class="text-red-500 text-xs font-bold mt-1 block">Brand is
                 required</span>
@@ -219,8 +235,22 @@
 
             <!-- Manufacture -->
             <div class="space-y-1.5 relative">
-              <label class="block text-sm font-bold text-gray-700">Manufacture <span
-                  class="text-red-500">*</span></label>
+              <div class="flex items-center justify-between">
+                <label class="block text-sm font-bold text-gray-700">Manufacture <span
+                    class="text-red-500">*</span></label>
+                <button type="button" (click)="showAddManufacture = !showAddManufacture"
+                  class="text-xs font-bold text-brand-600 hover:text-brand-700 hover:underline">
+                  {{ showAddManufacture ? 'Cancel' : '+ Add' }}
+                </button>
+              </div>
+              <div *ngIf="showAddManufacture" class="flex items-center gap-2 mb-1.5">
+                <input type="text" [formControl]="newManufactureControl" placeholder="Enter new manufacture"
+                  class="flex-1 bg-white border border-brand-300 text-gray-900 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20" />
+                <button type="button" (click)="saveQuickStaticValue('manufacture')" [disabled]="addingManufacture || !newManufactureControl.value?.trim()"
+                  class="px-3 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold hover:bg-brand-700 disabled:opacity-50">
+                  {{ addingManufacture ? 'Adding...' : 'Add' }}
+                </button>
+              </div>
               <div class="relative">
                 <input type="text" [formControl]="manufactureControl" placeholder="Select manufacture..."
                   (focus)="showManufactureMenu = true"
@@ -231,8 +261,10 @@
               <div *ngIf="showManufactureMenu && filteredManufacture.length > 0"
                 class="absolute z-[30] w-full bottom-full mb-2 bg-white border border-gray-100 rounded-xl shadow-xl max-h-48 overflow-auto py-2">
                 <button type="button" *ngFor="let m of filteredManufacture" (click)="selectManufacture(m)"
-                  class="w-full text-left px-4 py-2 hover:bg-gray-50 text-sm font-medium text-gray-700 border-b border-gray-50 last:border-0">{{
-                  m.staticValueKey }}</button>
+                  class="w-full text-left px-4 py-2 hover:bg-gray-50 text-sm font-medium text-gray-700 border-b border-gray-50 last:border-0 flex items-center justify-between">
+                  <span>{{ m.staticValueKey }}</span>
+                  <span *ngIf="((m.approveFg ?? '') + '').toUpperCase() === 'N'" class="text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">Pending</span>
+                </button>
               </div>
               <span *ngIf="isFieldInvalid('manufacturerId')"
                 class="text-red-500 text-xs font-bold mt-1 block">Manufacture is required</span>
@@ -240,11 +272,27 @@
             
             <!-- Unit -->
             <div class="space-y-1.5 relative">
-              <label class="block text-sm font-bold text-gray-700">Unit <span class="text-red-500">*</span></label>
+              <div class="flex items-center justify-between">
+                <label class="block text-sm font-bold text-gray-700">Unit <span class="text-red-500">*</span></label>
+                <button type="button" (click)="showAddUnit = !showAddUnit"
+                  class="text-xs font-bold text-brand-600 hover:text-brand-700 hover:underline">
+                  {{ showAddUnit ? 'Cancel' : '+ Add' }}
+                </button>
+              </div>
+              <div *ngIf="showAddUnit" class="flex items-center gap-2 mb-1.5">
+                <input type="text" [formControl]="newUnitControl" placeholder="Enter new unit"
+                  class="flex-1 bg-white border border-brand-300 text-gray-900 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20" />
+                <button type="button" (click)="saveQuickStaticValue('unit')" [disabled]="addingUnit || !newUnitControl.value?.trim()"
+                  class="px-3 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold hover:bg-brand-700 disabled:opacity-50">
+                  {{ addingUnit ? 'Adding...' : 'Add' }}
+                </button>
+              </div>
               <select formControlName="unit"
                 class="w-full bg-gray-50/50 border border-gray-200 text-gray-900 rounded-xl px-4 py-3.5 focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition-all font-medium appearance-none">
                 <option value="" disabled selected>Select unit type...</option>
-                <option *ngFor="let u of units" [value]="u.staticValueKey">{{ u.staticData || u.staticValueKey }}</option>
+                <option *ngFor="let u of units" [value]="u.staticValueKey">
+                  {{ u.staticData || u.staticValueKey }}{{ ((u.approveFg ?? '') + '').toUpperCase() === 'N' ? ' (Pending)' : '' }}
+                </option>
               </select>
               <span *ngIf="isFieldInvalid('unit')" class="text-red-500 text-xs font-bold mt-1 block">Unit is required</span>
             </div>

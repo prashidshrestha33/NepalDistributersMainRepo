@@ -109,6 +109,7 @@ export interface StaticValue {
   staticData?: string;
   displayOrder:  string;
   staticDesc?: string;
+  approveFg?: string;
   catalogTitle?: string;
   keyTitle?: string;
   dataTitle?: string;
@@ -633,18 +634,49 @@ submitBulkQuote(payload: any): Observable<any> {
     );
   }
 
-  approveSellerCustomRequest(requestId: number, deliveryCharge?: number): Observable<any> {
+  approveSellerCustomRequest(requestId: number, deliveryCharge?: number, expectedItems?: any[]): Observable<any> {
     return this.apiGateway.post<any>(
       `/api/Orders/seller-custom-request/${requestId}/approve`,
-      { deliveryCharge },
+      { deliveryCharge, expectedItems },
       { requiresAuth: true }
     );
   }
 
-  rejectSellerCustomRequest(requestId: number): Observable<any> {
+  rejectSellerCustomRequest(requestId: number, expectedItems?: any[]): Observable<any> {
     return this.apiGateway.post<any>(
       `/api/Orders/seller-custom-request/${requestId}/reject`,
+      { expectedItems },
+      { requiresAuth: true }
+    );
+  }
+
+  getBuyerCustomRequestsForBuyer(): Observable<any> {
+    return this.apiGateway.get<any>(
+      `/api/Orders/buyer-custom-requests`,
+      { requiresAuth: true }
+    );
+  }
+
+  buyerApproveCustomRequest(requestId: number): Observable<any> {
+    return this.apiGateway.post<any>(
+      `/api/Orders/buyer-custom-request/${requestId}/buyer-approve`,
       {},
+      { requiresAuth: true }
+    );
+  }
+
+  buyerRejectCustomRequest(requestId: number): Observable<any> {
+    return this.apiGateway.post<any>(
+      `/api/Orders/buyer-custom-request/${requestId}/buyer-reject`,
+      {},
+      { requiresAuth: true }
+    );
+  }
+
+  getLoginSummary(since?: string): Observable<any> {
+    const query = since ? `?since=${encodeURIComponent(since)}` : '';
+    return this.apiGateway.get<any>(
+      `/api/Orders/login-summary${query}`,
       { requiresAuth: true }
     );
   }
@@ -765,6 +797,8 @@ getStaticValueByFilter(filter: { catalogId?: string; staticId?: string; key?: st
   catalogId: value.catalogId,
   staticValueKey: value.staticValueKey,
   staticData: value.staticData,
+  staticDesc: (value as any).staticDesc ?? value.staticData ?? value.staticValueKey,
+  approveFg: (value as any).approveFg ?? null,
   displayOrder: value.displayOrder
   };
 

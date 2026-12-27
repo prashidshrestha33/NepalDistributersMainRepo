@@ -60,12 +60,21 @@ export class BuyersRequestsComponent implements OnInit {
     this.successMessage = null;
     this.errorMessage = null;
 
-    this.quotationService.approveSellerCustomRequest(req.requestId, Number(req.deliveryCharge) || 0).subscribe({
-      next: () => {
+    const expectedItems = (req.items || []).map((i: any) => ({
+      productId: i.productId,
+      quantity: Number(i.requestedQuantity),
+      unitRate: Number(i.unitRate)
+    }));
+
+    this.quotationService.approveSellerCustomRequest(req.requestId, Number(req.deliveryCharge) || 0, expectedItems).subscribe({
+      next: (res: any) => {
         this.processingId = null;
+        const isPendingBuyer = res?.status === 'pending_buyer_approval';
         Swal.fire({
-          title: 'Approved!',
-          text: 'Custom request approved and order confirmed.',
+          title: isPendingBuyer ? 'Sent to Buyer!' : 'Approved!',
+          text: res?.message || (isPendingBuyer
+            ? 'Delivery charge updated and sent to buyer for approval.'
+            : 'Custom request approved and order confirmed.'),
           icon: 'success',
           confirmButtonColor: '#0d9488'
         });
@@ -74,7 +83,17 @@ export class BuyersRequestsComponent implements OnInit {
       error: (err) => {
         console.error(err);
         this.processingId = null;
-        Swal.fire('Error', 'Failed to approve request.', 'error');
+        if (err?.status === 409) {
+          Swal.fire({
+            title: 'Request Updated by Buyer',
+            text: err?.error?.message || 'The buyer has updated this request. Please refresh the page before taking any action.',
+            icon: 'warning',
+            confirmButtonText: 'Refresh Now',
+            confirmButtonColor: '#0d9488'
+          }).then((r) => { if (r.isConfirmed) this.loadRequests(); });
+          return;
+        }
+        Swal.fire('Error', err?.error?.message || 'Failed to approve request.', 'error');
       }
     });
   }
@@ -94,7 +113,13 @@ export class BuyersRequestsComponent implements OnInit {
     this.successMessage = null;
     this.errorMessage = null;
 
-    this.quotationService.rejectSellerCustomRequest(req.requestId).subscribe({
+    const expectedItems = (req.items || []).map((i: any) => ({
+      productId: i.productId,
+      quantity: Number(i.requestedQuantity),
+      unitRate: Number(i.unitRate)
+    }));
+
+    this.quotationService.rejectSellerCustomRequest(req.requestId, expectedItems).subscribe({
       next: () => {
         this.processingId = null;
         Swal.fire({
@@ -108,7 +133,17 @@ export class BuyersRequestsComponent implements OnInit {
       error: (err) => {
         console.error(err);
         this.processingId = null;
-        Swal.fire('Error', 'Failed to reject request.', 'error');
+        if (err?.status === 409) {
+          Swal.fire({
+            title: 'Request Updated by Buyer',
+            text: err?.error?.message || 'The buyer has updated this request. Please refresh the page before taking any action.',
+            icon: 'warning',
+            confirmButtonText: 'Refresh Now',
+            confirmButtonColor: '#0d9488'
+          }).then((r) => { if (r.isConfirmed) this.loadRequests(); });
+          return;
+        }
+        Swal.fire('Error', err?.error?.message || 'Failed to reject request.', 'error');
       }
     });
   }

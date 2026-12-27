@@ -33,6 +33,10 @@ namespace Marketpalce.Repository.Repositories.StaticValueReop
                     IF COL_LENGTH('dbo.static_value', 'Static_desc') IS NULL
                     BEGIN
                         ALTER TABLE dbo.static_value ADD Static_desc NVARCHAR(500) NULL;
+                    END
+                    IF COL_LENGTH('dbo.static_value', 'company_id') IS NULL
+                    BEGIN
+                        ALTER TABLE dbo.static_value ADD company_id BIGINT NULL;
                     END";
                 await _db.ExecuteAsync(ensureSql);
                 _approveColumnChecked = true;
@@ -49,8 +53,8 @@ namespace Marketpalce.Repository.Repositories.StaticValueReop
             await EnsureApproveColumnAsync();
             const string sql = @"
                 INSERT INTO dbo.static_value 
-                (Catalog_id, static_value, static_data, display_order, approve_fg, Static_desc)
-                VALUES (@catalogid, @StaticValueKey, @StaticData, @DisplayOrder, @ApproveFg, @StaticDesc);";
+                (Catalog_id, static_value, static_data, display_order, approve_fg, Static_desc, company_id)
+                VALUES (@catalogid, @StaticValueKey, @StaticData, @DisplayOrder, @ApproveFg, @StaticDesc, @CompanyId);";
             var rows = await _db.ExecuteAsync(sql, model);
             return rows > 0;
         }// Read single
@@ -66,6 +70,7 @@ namespace Marketpalce.Repository.Repositories.StaticValueReop
             s.display_order AS DisplayOrder,
             s.approve_fg AS ApproveFg,
             s.Static_desc AS StaticDesc,
+            s.company_id AS CompanyId,
             c.*
         FROM dbo.static_value s
         LEFT JOIN static_value_cataglog c ON s.Catalog_id = c.Catalog_id
@@ -98,7 +103,7 @@ namespace Marketpalce.Repository.Repositories.StaticValueReop
 
             await EnsureApproveColumnAsync();
             string sql = "SELECT s.static_id as StaticId,s.Catalog_id as CatalogId, s.static_value AS StaticValueKey, s.static_data AS StaticData,s.display_order as " +
-               "DisplayOrder, s.approve_fg AS ApproveFg, s.Static_desc AS StaticDesc, c.* FROM dbo.static_value s " +
+               "DisplayOrder, s.approve_fg AS ApproveFg, s.Static_desc AS StaticDesc, s.company_id AS CompanyId, c.* FROM dbo.static_value s " +
                "left join  static_value_cataglog c on s.Catalog_id = c.Catalog_id where 1=1 ";
             if (model.key != null)
             {
@@ -163,7 +168,7 @@ namespace Marketpalce.Repository.Repositories.StaticValueReop
         public async Task<IEnumerable<StaticValue>> ListAllAsync(string cid)
         {
             await EnsureApproveColumnAsync();
-            const string sql = "SELECT s.static_id as StaticId, s.Catalog_id as CatalogId, s.static_value AS StaticValueKey, s.static_data AS StaticData, s.display_order as DisplayOrder, s.approve_fg as ApproveFg, s.Static_desc AS StaticDesc, c.CatalogTitle, c.KeyTitle, c.DataTitle FROM dbo.static_value s LEFT JOIN dbo.static_value_cataglog c ON s.Catalog_id = c.Catalog_id where s.Catalog_id=@cid order by s.display_order";
+            const string sql = "SELECT s.static_id as StaticId, s.Catalog_id as CatalogId, s.static_value AS StaticValueKey, s.static_data AS StaticData, s.display_order as DisplayOrder, s.approve_fg as ApproveFg, s.Static_desc AS StaticDesc, s.company_id AS CompanyId, c.CatalogTitle, c.KeyTitle, c.DataTitle FROM dbo.static_value s LEFT JOIN dbo.static_value_cataglog c ON s.Catalog_id = c.Catalog_id where s.Catalog_id=@cid order by s.display_order";
 
             return await _db.QueryAsync<StaticValue>(sql, new { cid = cid });
         }

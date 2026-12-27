@@ -28,6 +28,8 @@ namespace Marketpalce.Repository.Repositories.ComponyRepo
         Task<List<long>> GetAssignedCategoryIdsAsync(long companyId);
         Task<(string OrderFlowMode, List<string> AccessTypes)> GetOrderAccessAsync(long companyId);
         Task SaveOrderAccessAsync(long companyId, string orderFlowMode, List<string> accessTypes);
-        Task<int> AddCompanyCreditsAsync(long companyId, int amount);
+        Task<int> AddCompanyCreditsAsync(long companyId, int amount, string? activity = null, long? referenceId = null, string? createdBy = null);
+        Task LogCreditHistoryAsync(long companyId, decimal changeAmount, decimal? balanceAfter, string activity, long? referenceId = null, string? createdBy = null);
+        Task<IEnumerable<dynamic>> GetCreditHistoryAsync(long companyId, int? limit = null);
     }
 }

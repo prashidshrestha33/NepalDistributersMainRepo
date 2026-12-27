@@ -318,12 +318,51 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
         }
         public async Task<IEnumerable<SentQuotationDto>> GetSentQuotationsAsync(long sellerCompanyId)
         {
-            // Execute our shiny new Stored Procedure and perfectly map it to the DTO
-            return await _db.QueryAsync<SentQuotationDto>(
-                "dbo.sp_GetSentQuotations",
-                new { SellerCompanyId = sellerCompanyId },
-                commandType: CommandType.StoredProcedure
-            );
+            const string sql = @"
+                SELECT
+                    q.id AS QuoteId,
+                    q.quote_number AS QuoteNumber,
+                    q.order_id AS OrderId,
+                    ISNULL(o.order_number, CONCAT('ORD-', q.order_id)) AS OrderNumber,
+                    ISNULL(o.shipping_address, 'Store Pickup') AS ShippingAddress,
+                    COALESCE(p.name, pLegacy.name, 'Product') AS ProductName,
+                    COALESCE(pi.ImageName, piLegacy.ImageName) AS ProductImageUrl,
+                    COALESCE(qi.quantity, q.quantity, 0) AS QuotedQuantity,
+                    COALESCE(qi.unit_rate, q.unit_rate, 0) AS UnitRate,
+                    ISNULL(q.shipping_charge, ISNULL(q.delevery_charge, 0)) AS DeliveryCharge,
+                    COALESCE(qi.total_amount, q.total_amount, 0) AS TotalAmount,
+                    qi.notes AS ItemNote,
+                    CASE
+                        WHEN LOWER(ISNULL(q.status, 'open')) = 'open'
+                             AND (
+                                 EXISTS (
+                                     SELECT 1 FROM dbo.quotes q2
+                                     WHERE q2.order_id = q.order_id
+                                       AND q2.quoted_by <> @SellerCompanyId
+                                       AND LOWER(ISNULL(q2.status, '')) = 'approved'
+                                 )
+                                 OR EXISTS (
+                                     SELECT 1 FROM dbo.confirmed_orders co
+                                     WHERE co.rfq_order_id = q.order_id
+                                       AND co.seller_company_id <> @SellerCompanyId
+                                       AND LOWER(ISNULL(co.status, '')) <> 'cancelled'
+                                 )
+                             )
+                        THEN 'other_approved'
+                        ELSE LOWER(ISNULL(q.status, 'open'))
+                    END AS Status,
+                    q.created_at AS CreatedAt
+                FROM dbo.quotes q
+                INNER JOIN dbo.orders o ON q.order_id = o.id
+                LEFT JOIN dbo.quote_items qi ON qi.quote_id = q.id
+                LEFT JOIN dbo.products p ON qi.product_id = p.id
+                LEFT JOIN dbo.ProductImages pi ON p.id = pi.ProductId AND pi.IsDefault = 1
+                LEFT JOIN dbo.products pLegacy ON q.product_id = pLegacy.id
+                LEFT JOIN dbo.ProductImages piLegacy ON pLegacy.id = piLegacy.ProductId AND piLegacy.IsDefault = 1
+                WHERE q.quoted_by = @SellerCompanyId
+                ORDER BY q.created_at DESC, q.id DESC;";
+
+            return await _db.QueryAsync<SentQuotationDto>(sql, new { SellerCompanyId = sellerCompanyId });
         }
         public async Task<BuyerQuotationDashboardDto> GetBuyerQuotationsAsync(long buyerCompanyId)
         {
@@ -430,16 +469,38 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
 
                 if (sellerCredit > 0 && sellerCompanyId > 0)
                 {
-                    await _db.ExecuteAsync(
-                        "UPDATE dbo.companies SET credits = CASE WHEN ISNULL(credits, 0) >= @Amt THEN ISNULL(credits, 0) - @Amt ELSE 0 END WHERE id = @CompanyId",
+                    var sellerBalance = await _db.QuerySingleOrDefaultAsync<int?>(
+                        "UPDATE dbo.companies SET credits = CASE WHEN ISNULL(credits, 0) >= @Amt THEN ISNULL(credits, 0) - @Amt ELSE 0 END OUTPUT INSERTED.credits WHERE id = @CompanyId",
                         new { Amt = sellerCredit, CompanyId = sellerCompanyId });
+                    await _db.ExecuteAsync(@"
+                        INSERT INTO dbo.company_credit_history (company_id, change_amount, balance_after, activity, reference_id, created_at, created_by)
+                        VALUES (@CompanyId, @ChangeAmount, @BalanceAfter, @Activity, @ReferenceId, SYSUTCDATETIME(), 'system');",
+                        new
+                        {
+                            CompanyId = sellerCompanyId,
+                            ChangeAmount = -sellerCredit,
+                            BalanceAfter = sellerBalance,
+                            Activity = $"Order #{orderId} Confirmed (Seller)",
+                            ReferenceId = orderId
+                        });
                 }
 
                 if (buyerCredit > 0 && buyerCompanyId > 0 && (useMultiCredit || isFirstConfirmedForOrder))
                 {
-                    await _db.ExecuteAsync(
-                        "UPDATE dbo.companies SET credits = CASE WHEN ISNULL(credits, 0) >= @Amt THEN ISNULL(credits, 0) - @Amt ELSE 0 END WHERE id = @CompanyId",
+                    var buyerBalance = await _db.QuerySingleOrDefaultAsync<int?>(
+                        "UPDATE dbo.companies SET credits = CASE WHEN ISNULL(credits, 0) >= @Amt THEN ISNULL(credits, 0) - @Amt ELSE 0 END OUTPUT INSERTED.credits WHERE id = @CompanyId",
                         new { Amt = buyerCredit, CompanyId = buyerCompanyId });
+                    await _db.ExecuteAsync(@"
+                        INSERT INTO dbo.company_credit_history (company_id, change_amount, balance_after, activity, reference_id, created_at, created_by)
+                        VALUES (@CompanyId, @ChangeAmount, @BalanceAfter, @Activity, @ReferenceId, SYSUTCDATETIME(), 'system');",
+                        new
+                        {
+                            CompanyId = buyerCompanyId,
+                            ChangeAmount = -buyerCredit,
+                            BalanceAfter = buyerBalance,
+                            Activity = $"Order #{orderId} Confirmed (Buyer)",
+                            ReferenceId = orderId
+                        });
                 }
             }
             catch (Exception ex)
@@ -616,8 +677,13 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                         delivery_charge DECIMAL(18,2) NOT NULL DEFAULT 0,
                         notes NVARCHAR(MAX) NULL,
                         status NVARCHAR(50) NOT NULL DEFAULT 'pending_seller_approval',
-                        created_at DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME()
+                        created_at DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+                        updated_at DATETIMEOFFSET NULL
                     );
+                END
+                IF COL_LENGTH('dbo.buyer_custom_requests', 'updated_at') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.buyer_custom_requests ADD updated_at DATETIMEOFFSET NULL;
                 END
                 IF OBJECT_ID('dbo.buyer_custom_request_items', 'U') IS NULL
                 BEGIN
@@ -642,7 +708,7 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
             public decimal DeliveryCharge { get; set; }
         }
 
-        public async Task<long> CreateBuyerCustomRequestAsync(BuyerCustomRequestDto req)
+        public async Task<(long RequestId, string Outcome)> CreateBuyerCustomRequestAsync(BuyerCustomRequestDto req)
         {
             await EnsureCustomRequestsTablesAsync();
 
@@ -662,12 +728,79 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
             long orderId = req.OrderId > 0 ? req.OrderId : quoteInfo.OrderId;
             decimal deliveryCharge = quoteInfo.DeliveryCharge;
 
+            const string insertItem = @"
+                INSERT INTO dbo.buyer_custom_request_items
+                    (request_id, product_id, product_name, requested_quantity, unit_rate, line_total)
+                VALUES
+                    (@RequestId, @ProductId, @ProductName, @Quantity, @UnitRate, @LineTotal);";
+
+            // Check if there is already a pending_seller_approval request for this quote/order/buyer
+            var existingReq = await _db.QueryFirstOrDefaultAsync<dynamic>(@"
+                SELECT TOP 1 id, notes
+                FROM dbo.buyer_custom_requests
+                WHERE quote_id = @QuoteId
+                  AND order_id = @OrderId
+                  AND buyer_company_id = @BuyerCompanyId
+                  AND status = 'pending_seller_approval'
+                ORDER BY id DESC;",
+                new { req.QuoteId, OrderId = orderId, req.BuyerCompanyId });
+
+            if (existingReq != null)
+            {
+                long existingId = Convert.ToInt64(existingReq.id);
+                var existingItems = (await _db.QueryAsync<BuyerCustomRequestItemViewDto>(@"
+                    SELECT product_id AS ProductId, requested_quantity AS RequestedQuantity, unit_rate AS UnitRate
+                    FROM dbo.buyer_custom_request_items
+                    WHERE request_id = @RequestId",
+                    new { RequestId = existingId })).ToList();
+
+                var existingSig = string.Join("|", existingItems
+                    .OrderBy(x => x.ProductId)
+                    .Select(x => $"{x.ProductId}:{x.RequestedQuantity:0.###}:{x.UnitRate:0.##}"));
+                var incomingSig = string.Join("|", req.Items
+                    .OrderBy(x => x.ProductId)
+                    .Select(x => $"{x.ProductId}:{x.Quantity:0.###}:{x.UnitRate:0.##}"));
+
+                string existingNotes = (string)(existingReq.notes ?? "") ?? "";
+                string incomingNotes = req.Notes ?? "";
+
+                if (existingSig == incomingSig && string.Equals(existingNotes.Trim(), incomingNotes.Trim(), StringComparison.Ordinal))
+                {
+                    return (existingId, "unchanged");
+                }
+
+                // Update existing pending request before seller acts
+                await _db.ExecuteAsync(
+                    "UPDATE dbo.buyer_custom_requests SET notes = @Notes, updated_at = SYSUTCDATETIME() WHERE id = @Id",
+                    new { Notes = req.Notes, Id = existingId });
+
+                await _db.ExecuteAsync(
+                    "DELETE FROM dbo.buyer_custom_request_items WHERE request_id = @RequestId",
+                    new { RequestId = existingId });
+
+                foreach (var item in req.Items)
+                {
+                    var name = item.ProductName ?? await _db.ExecuteScalarAsync<string>("SELECT name FROM dbo.products WHERE id = @Id", new { Id = item.ProductId }) ?? $"Product #{item.ProductId}";
+                    await _db.ExecuteAsync(insertItem, new
+                    {
+                        RequestId = existingId,
+                        item.ProductId,
+                        ProductName = name,
+                        item.Quantity,
+                        item.UnitRate,
+                        LineTotal = item.Quantity * item.UnitRate
+                    });
+                }
+
+                return (existingId, "updated");
+            }
+
             const string insertHeader = @"
                 INSERT INTO dbo.buyer_custom_requests
-                    (quote_id, order_id, buyer_company_id, seller_company_id, delivery_charge, notes, status)
+                    (quote_id, order_id, buyer_company_id, seller_company_id, delivery_charge, notes, status, updated_at)
                 OUTPUT INSERTED.id
                 VALUES
-                    (@QuoteId, @OrderId, @BuyerCompanyId, @SellerCompanyId, @DeliveryCharge, @Notes, 'pending_seller_approval');";
+                    (@QuoteId, @OrderId, @BuyerCompanyId, @SellerCompanyId, @DeliveryCharge, @Notes, 'pending_seller_approval', SYSUTCDATETIME());";
 
             var requestId = await _db.QuerySingleAsync<long>(insertHeader, new
             {
@@ -678,12 +811,6 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                 DeliveryCharge = deliveryCharge,
                 req.Notes
             });
-
-            const string insertItem = @"
-                INSERT INTO dbo.buyer_custom_request_items
-                    (request_id, product_id, product_name, requested_quantity, unit_rate, line_total)
-                VALUES
-                    (@RequestId, @ProductId, @ProductName, @Quantity, @UnitRate, @LineTotal);";
 
             foreach (var item in req.Items)
             {
@@ -699,7 +826,7 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                 });
             }
 
-            return requestId;
+            return (requestId, "created");
         }
 
         public async Task<IEnumerable<BuyerCustomRequestViewDto>> GetSellerCustomRequestsAsync(long sellerCompanyId)
@@ -759,7 +886,31 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
             return lookup.Values;
         }
 
-        public async Task<bool> ApproveBuyerCustomRequestAsync(long requestId, long sellerCompanyId, decimal? updatedDeliveryCharge = null)
+        private async Task<bool> IsSellerRequestSnapshotStaleAsync(long requestId, dynamic req, List<BuyerCustomRequestItemInput>? expectedItems)
+        {
+            if (!string.Equals((string)(req.status ?? ""), "pending_seller_approval", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (expectedItems == null || expectedItems.Count == 0)
+                return false;
+
+            var liveItems = (await _db.QueryAsync<BuyerCustomRequestItemViewDto>(@"
+                SELECT product_id AS ProductId, requested_quantity AS RequestedQuantity, unit_rate AS UnitRate
+                FROM dbo.buyer_custom_request_items
+                WHERE request_id = @RequestId",
+                new { RequestId = requestId })).ToList();
+
+            var liveSig = string.Join("|", liveItems
+                .OrderBy(x => x.ProductId)
+                .Select(x => $"{x.ProductId}:{x.RequestedQuantity:0.###}:{x.UnitRate:0.##}"));
+            var expectedSig = string.Join("|", expectedItems
+                .OrderBy(x => x.ProductId)
+                .Select(x => $"{x.ProductId}:{x.Quantity:0.###}:{x.UnitRate:0.##}"));
+
+            return liveSig != expectedSig;
+        }
+
+        public async Task<string> ApproveBuyerCustomRequestAsync(long requestId, long sellerCompanyId, decimal? updatedDeliveryCharge = null, List<BuyerCustomRequestItemInput>? expectedItems = null)
         {
             await EnsureCustomRequestsTablesAsync();
 
@@ -767,7 +918,31 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                 "SELECT * FROM dbo.buyer_custom_requests WHERE id = @RequestId AND seller_company_id = @SellerCompanyId",
                 new { RequestId = requestId, SellerCompanyId = sellerCompanyId });
 
-            if (req == null) return false;
+            if (req == null) return string.Empty;
+
+            if (await IsSellerRequestSnapshotStaleAsync(requestId, req, expectedItems))
+                return "stale";
+
+            decimal originalDelivery = req.delivery_charge != null ? Convert.ToDecimal(req.delivery_charge) : 0m;
+            if (updatedDeliveryCharge.HasValue && updatedDeliveryCharge.Value != originalDelivery)
+            {
+                await _db.ExecuteAsync(
+                    "UPDATE dbo.buyer_custom_requests SET delivery_charge = @DeliveryCharge, status = 'pending_buyer_approval', updated_at = SYSUTCDATETIME() WHERE id = @RequestId",
+                    new { RequestId = requestId, DeliveryCharge = updatedDeliveryCharge.Value });
+                return "pending_buyer_approval";
+            }
+
+            await ConfirmCustomRequestOrderAsync(req, updatedDeliveryCharge ?? originalDelivery);
+            return "approved";
+        }
+
+        private async Task ConfirmCustomRequestOrderAsync(dynamic req, decimal deliveryCharge)
+        {
+            long requestId = Convert.ToInt64(req.id);
+            long sellerCompanyId = Convert.ToInt64(req.seller_company_id);
+            long orderId = Convert.ToInt64(req.order_id);
+            long quoteId = Convert.ToInt64(req.quote_id);
+            long buyerCompanyId = Convert.ToInt64(req.buyer_company_id);
 
             var items = (await _db.QueryAsync<BuyerCustomRequestItemViewDto>(
                 @"SELECT id AS Id, request_id AS RequestId, product_id AS ProductId, product_name AS ProductName,
@@ -776,13 +951,7 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                 new { RequestId = requestId })).ToList();
 
             decimal subTotal = items.Sum(x => x.LineTotal);
-            decimal deliveryCharge = updatedDeliveryCharge.HasValue
-                ? updatedDeliveryCharge.Value
-                : (req.delivery_charge != null ? Convert.ToDecimal(req.delivery_charge) : 0m);
             decimal grandTotal = subTotal + deliveryCharge;
-            long orderId = Convert.ToInt64(req.order_id);
-            long quoteId = Convert.ToInt64(req.quote_id);
-            long buyerCompanyId = Convert.ToInt64(req.buyer_company_id);
 
             int existingConfirmedCount = await _db.ExecuteScalarAsync<int>(
                 "SELECT COUNT(*) FROM dbo.confirmed_orders WHERE rfq_order_id = @OrderId",
@@ -812,15 +981,20 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                 INSERT INTO dbo.confirmed_order_items
                     (confirmed_order_id, quote_id, original_order_item_id, product_id, confirmed_quantity, unit_rate, delivery_charge, total_item_price)
                 VALUES
-                    (@ConfirmedOrderId, @QuoteId, NULL, @ProductId, @Quantity, @UnitRate, @DeliveryCharge, @LineTotal);";
+                    (@ConfirmedOrderId, @QuoteId, @OriginalOrderItemId, @ProductId, @Quantity, @UnitRate, @DeliveryCharge, @LineTotal);";
 
             bool isFirst = true;
             foreach (var item in items)
             {
+                var origOrderItemId = await _db.ExecuteScalarAsync<long?>(
+                    "SELECT TOP 1 id FROM dbo.order_items WHERE order_id = @OrderId AND product_id = @ProductId",
+                    new { OrderId = orderId, item.ProductId }) ?? 0;
+
                 await _db.ExecuteAsync(insertConfirmedItem, new
                 {
                     ConfirmedOrderId = confirmedOrderId,
                     QuoteId = quoteId,
+                    OriginalOrderItemId = origOrderItemId,
                     item.ProductId,
                     Quantity = item.RequestedQuantity,
                     item.UnitRate,
@@ -835,19 +1009,149 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
                 new { RequestId = requestId, DeliveryCharge = deliveryCharge });
 
             await DeductOrderCreditsAsync(orderId, buyerCompanyId, sellerCompanyId, existingConfirmedCount == 0);
+        }
 
+        public async Task<IEnumerable<BuyerCustomRequestViewDto>> GetBuyerCustomRequestsForBuyerAsync(long buyerCompanyId)
+        {
+            await EnsureCustomRequestsTablesAsync();
+
+            const string sql = @"
+                SELECT
+                    r.id AS RequestId, r.quote_id AS QuoteId, q.quote_number AS QuoteNumber,
+                    r.order_id AS OrderId, ISNULL(o.order_number, CONCAT('ORD-', r.order_id)) AS OrderNumber,
+                    r.buyer_company_id AS BuyerCompanyId, bc.name AS BuyerCompanyName,
+                    r.seller_company_id AS SellerCompanyId, sc.name AS SellerCompanyName,
+                    r.status AS Status, r.delivery_charge AS DeliveryCharge,
+                    r.notes AS Notes, r.created_at AS CreatedAt, COALESCE(r.updated_at, r.created_at) AS UpdatedAt,
+                    i.id AS Id, i.request_id AS RequestId, i.product_id AS ProductId, i.product_name AS ProductName,
+                    i.requested_quantity AS RequestedQuantity, i.unit_rate AS UnitRate, i.line_total AS LineTotal
+                FROM dbo.buyer_custom_requests r
+                INNER JOIN dbo.buyer_custom_request_items i ON r.id = i.request_id
+                LEFT JOIN dbo.quotes q ON q.id = r.quote_id
+                LEFT JOIN dbo.orders o ON o.id = r.order_id
+                LEFT JOIN dbo.companies bc ON bc.id = r.buyer_company_id
+                LEFT JOIN dbo.companies sc ON sc.id = r.seller_company_id
+                WHERE r.buyer_company_id = @BuyerCompanyId
+                ORDER BY r.created_at DESC, i.id ASC;";
+
+            var lookup = new Dictionary<long, BuyerCustomRequestViewDto>();
+            await _db.QueryAsync<BuyerCustomRequestViewDto, BuyerCustomRequestItemViewDto, BuyerCustomRequestViewDto>(
+                sql,
+                (req, item) =>
+                {
+                    if (!lookup.TryGetValue(req.RequestId, out var existing))
+                    {
+                        existing = req;
+                        existing.Items = new List<BuyerCustomRequestItemViewDto>();
+                        lookup.Add(existing.RequestId, existing);
+                    }
+                    if (item != null && item.Id > 0)
+                    {
+                        existing.Items.Add(item);
+                    }
+                    return existing;
+                },
+                new { BuyerCompanyId = buyerCompanyId },
+                splitOn: "Id"
+            );
+
+            return lookup.Values;
+        }
+
+        public async Task<bool> BuyerApproveCustomRequestAsync(long requestId, long buyerCompanyId)
+        {
+            await EnsureCustomRequestsTablesAsync();
+
+            var req = await _db.QueryFirstOrDefaultAsync<dynamic>(
+                "SELECT * FROM dbo.buyer_custom_requests WHERE id = @RequestId AND buyer_company_id = @BuyerCompanyId AND status = 'pending_buyer_approval'",
+                new { RequestId = requestId, BuyerCompanyId = buyerCompanyId });
+
+            if (req == null) return false;
+
+            decimal deliveryCharge = req.delivery_charge != null ? Convert.ToDecimal(req.delivery_charge) : 0m;
+            await ConfirmCustomRequestOrderAsync(req, deliveryCharge);
             return true;
         }
 
-        public async Task<bool> RejectBuyerCustomRequestAsync(long requestId, long sellerCompanyId)
+        public async Task<bool> BuyerRejectCustomRequestAsync(long requestId, long buyerCompanyId)
         {
             await EnsureCustomRequestsTablesAsync();
 
             var rows = await _db.ExecuteAsync(
-                "UPDATE dbo.buyer_custom_requests SET status = 'rejected' WHERE id = @RequestId AND seller_company_id = @SellerCompanyId",
-                new { RequestId = requestId, SellerCompanyId = sellerCompanyId });
+                "UPDATE dbo.buyer_custom_requests SET status = 'rejected' WHERE id = @RequestId AND buyer_company_id = @BuyerCompanyId AND status = 'pending_buyer_approval'",
+                new { RequestId = requestId, BuyerCompanyId = buyerCompanyId });
 
             return rows > 0;
+        }
+
+        public async Task<(int NewRequestsCount, int NewBidsCount, List<dynamic> RecentRequests, List<dynamic> RecentBids)> GetLoginActivitySummaryAsync(long companyId, string companyType, DateTimeOffset since)
+        {
+            var recentBids = (await _db.QueryAsync<dynamic>(@"
+                SELECT DISTINCT TOP 5
+                    q.id AS quoteId,
+                    q.quote_number AS quoteNumber,
+                    o.id AS orderId,
+                    ISNULL(o.order_number, CONCAT('ORD-', o.id)) AS orderNumber,
+                    q.created_at AS createdAt
+                FROM dbo.quotes q
+                INNER JOIN dbo.orders o ON o.id = q.order_id
+                WHERE o.buyer_company_id = @CompanyId
+                  AND q.status = 'open'
+                  AND q.created_at >= @Since
+                ORDER BY q.created_at DESC",
+                new { CompanyId = companyId, Since = since })).ToList();
+
+            int newBidsCount = await _db.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(DISTINCT q.id)
+                FROM dbo.quotes q
+                INNER JOIN dbo.orders o ON o.id = q.order_id
+                WHERE o.buyer_company_id = @CompanyId
+                  AND q.status = 'open'
+                  AND q.created_at >= @Since",
+                new { CompanyId = companyId, Since = since });
+
+            var sellerRequests = (await GetSellerRequestsAsync(companyId)).ToList();
+            var groupedRequests = sellerRequests
+                .Where(r => r.OrderId > 0)
+                .GroupBy(r => r.OrderId)
+                .Select(g => new
+                {
+                    orderId = g.Key,
+                    orderNumber = $"ORD-{g.Key}",
+                    productSummary = string.Join(", ", g.Select(x => x.ProductName).Distinct().Take(2)),
+                    itemCount = g.Count()
+                })
+                .Cast<dynamic>()
+                .Take(5)
+                .ToList();
+
+            int newRequestsCount = sellerRequests
+                .Where(r => r.OrderId > 0)
+                .Select(r => r.OrderId)
+                .Distinct()
+                .Count();
+
+            return (newRequestsCount, newBidsCount, groupedRequests, recentBids);
+        }
+
+        public async Task<string> RejectBuyerCustomRequestAsync(long requestId, long sellerCompanyId, List<BuyerCustomRequestItemInput>? expectedItems = null)
+        {
+            await EnsureCustomRequestsTablesAsync();
+
+            var req = await _db.QueryFirstOrDefaultAsync<dynamic>(
+                "SELECT * FROM dbo.buyer_custom_requests WHERE id = @RequestId AND seller_company_id = @SellerCompanyId",
+                new { RequestId = requestId, SellerCompanyId = sellerCompanyId });
+
+            if (req == null) return string.Empty;
+
+            if (await IsSellerRequestSnapshotStaleAsync(requestId, req, expectedItems))
+                return "stale";
+
+            var rows = await _db.ExecuteAsync(
+                "UPDATE dbo.buyer_custom_requests SET status = 'rejected', updated_at = SYSUTCDATETIME() WHERE id = @RequestId AND seller_company_id = @SellerCompanyId",
+                new { RequestId = requestId, SellerCompanyId = sellerCompanyId });
+
+            return rows > 0 ? "rejected" : string.Empty;
         }
 
         public async Task<IEnumerable<dynamic>> GetAdminTransactionsAsync()

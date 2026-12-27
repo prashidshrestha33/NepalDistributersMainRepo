@@ -8,19 +8,38 @@
     </div>
   </div>
 
-  <!-- Tabs -->
-  <div class="bb-tabs">
-    <button class="bb-tab" [class.active]="activeTab === 'my-orders'" (click)="switchTab('my-orders')">
-      📦 My Orders
-      <span class="bb-badge" *ngIf="myOrders.length > 0">{{ myOrders.length }}</span>
-    </button>
-    <button class="bb-tab" [class.active]="activeTab === 'inbox'" (click)="switchTab('inbox')">
-      📥 Active Bids
-      <span class="bb-badge" *ngIf="inboxOrders.length > 0">{{ inboxOrders.length }}</span>
-    </button>
-    <button class="bb-tab" [class.active]="activeTab === 'history'" (click)="switchTab('history')">
-      🕒 History
-    </button>
+  <!-- Tabs + View Toggle -->
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div class="bb-tabs !mb-0">
+      <button class="bb-tab" [class.active]="activeTab === 'my-orders'" (click)="switchTab('my-orders')">
+        📦 My Orders
+        <span class="bb-badge" *ngIf="myOrders.length > 0">{{ myOrders.length }}</span>
+      </button>
+      <button class="bb-tab" [class.active]="activeTab === 'inbox'" (click)="switchTab('inbox')">
+        📥 Active Bids
+        <span class="bb-badge" *ngIf="inboxOrders.length > 0">{{ inboxOrders.length }}</span>
+      </button>
+      <button class="bb-tab" [class.active]="activeTab === 'seller-requests'" (click)="switchTab('seller-requests')">
+        🚚 Seller Requests
+        <span class="bb-badge" *ngIf="pendingSellerRequestsCount > 0">{{ pendingSellerRequestsCount }}</span>
+      </button>
+      <button class="bb-tab" [class.active]="activeTab === 'history'" (click)="switchTab('history')">
+        🕒 History
+      </button>
+    </div>
+
+    <div class="inline-flex items-center rounded-xl bg-white p-1 border border-slate-200 shadow-xs">
+      <button type="button" (click)="viewMode = 'list'"
+        [ngClass]="viewMode === 'list' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'"
+        class="px-3 py-1 rounded-lg text-xs font-semibold transition-all">
+        List
+      </button>
+      <button type="button" (click)="viewMode = 'grid'"
+        [ngClass]="viewMode === 'grid' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'"
+        class="px-3 py-1 rounded-lg text-xs font-semibold transition-all">
+        Grid
+      </button>
+    </div>
   </div>
 
   <!-- Loading -->
@@ -108,7 +127,8 @@
     </div>
 
     <!-- Order Cards -->
-    <div *ngFor="let order of inboxOrders" class="bb-order-card">
+    <div [ngClass]="viewMode === 'grid' ? 'grid grid-cols-1 lg:grid-cols-2 gap-4' : ''">
+    <div *ngFor="let order of inboxOrders" class="bb-order-card" [class.!mb-0]="viewMode === 'grid'">
 
       <!-- Order Header (clickable to expand) -->
       <div class="bb-order-header" (click)="toggleOrder(order.orderId)">
@@ -152,6 +172,7 @@
               <tr>
                 <th style="width: 36px;"></th>
                 <th>Product</th>
+                <th>Note</th>
                 <th class="right">Qty</th>
                 <th class="right">Unit Rate</th>
                 <th class="right">Line Total</th>
@@ -163,6 +184,7 @@
                   <input type="checkbox" [(ngModel)]="item.selected" class="cursor-pointer w-4 h-4 accent-emerald-600">
                 </td>
                 <td>{{ item.productName }}</td>
+                <td class="text-xs text-slate-500">{{ item.itemNote || '—' }}</td>
                 <td class="right">{{ item.quotedQuantity }}</td>
                 <td class="right">Rs {{ item.unitRate | number:'1.2-2' }}</td>
                 <td class="right"><strong>Rs {{ ((item.selected ? (item.customQuantity || 0) : 0) * (item.unitRate || 0)) | number:'1.2-2' }}</strong></td>
@@ -175,9 +197,66 @@
       </div><!-- /quotes-panel -->
 
     </div><!-- /order-card -->
+    </div>
   </ng-container>
 
-  <!-- ===================== TAB 2: HISTORY ===================== -->
+  <!-- ===================== TAB 3: SELLER REQUESTS (DELIVERY RATE CHANGES) ===================== -->
+  <ng-container *ngIf="!loading && activeTab === 'seller-requests'">
+    <div *ngIf="sellerRequests.length === 0" class="bb-empty">
+      <span>🚚</span>
+      <p>No seller delivery-change requests yet.</p>
+    </div>
+
+    <div [ngClass]="viewMode === 'grid' ? 'grid grid-cols-1 lg:grid-cols-2 gap-4' : 'space-y-4'">
+      <div *ngFor="let req of sellerRequests" class="bb-order-card p-5 space-y-3" [class.!mb-0]="viewMode === 'grid'">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="bb-order-num">{{ req.orderNumber || ('ORD-' + req.orderId) }}</span>
+            <span class="bb-quote-num">{{ req.quoteNumber }}</span>
+            <span class="bb-order-date">{{ req.createdAt | date:'MMM dd, yyyy h:mm a' }}</span>
+          </div>
+          <span class="bb-status"
+            [class.approved]="req.status === 'approved'"
+            [class.rejected]="req.status === 'rejected'">
+            {{ req.status === 'pending_buyer_approval' ? 'Delivery Updated - Action Required' : req.status === 'pending_seller_approval' ? 'Pending Seller' : (req.status | titlecase) }}
+          </span>
+        </div>
+
+        <table class="bb-items-table">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th class="right">Qty</th>
+              <th class="right">Unit Rate</th>
+              <th class="right">Line Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of req.items">
+              <td>{{ item.productName }}</td>
+              <td class="right">{{ item.requestedQuantity }}</td>
+              <td class="right">Rs {{ item.unitRate | number:'1.2-2' }}</td>
+              <td class="right"><strong>Rs {{ item.lineTotal | number:'1.2-2' }}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <div class="text-xs text-slate-600">
+            Delivery: <strong class="text-slate-900">Rs {{ req.deliveryCharge | number:'1.2-2' }}</strong>
+            &nbsp;·&nbsp;
+            Total: <strong class="text-slate-900">Rs {{ getSellerRequestTotal(req) | number:'1.2-2' }}</strong>
+          </div>
+          <div *ngIf="req.status === 'pending_buyer_approval'" class="flex items-center gap-2">
+            <button type="button" class="bb-btn-reject" (click)="rejectSellerRequest(req)">✖ Reject</button>
+            <button type="button" class="bb-btn-approve" (click)="approveSellerRequest(req)">✔ Approve</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+
+  <!-- ===================== TAB 4: HISTORY ===================== -->
   <ng-container *ngIf="!loading && activeTab === 'history'">
 
     <div *ngIf="historyOrders.length === 0" class="bb-empty">

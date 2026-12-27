@@ -38,6 +38,7 @@ namespace Marketplace.Model.Models
         public long ProductId { get; set; }
         public decimal Quantity { get; set; }
         public decimal UnitRate { get; set; }
+        public string? Note { get; set; }
     }
     public class SentQuotationDto
     {
@@ -58,6 +59,7 @@ namespace Marketplace.Model.Models
         public decimal UnitRate { get; set; }
         public decimal DeliveryCharge { get; set; }
         public decimal TotalAmount { get; set; }
+        public string? ItemNote { get; set; }
         public string Status { get; set; }
         public DateTimeOffset CreatedAt { get; set; }
     }
@@ -100,10 +102,12 @@ namespace Marketplace.Model.Models
         public long BuyerCompanyId { get; set; }
         public string? BuyerCompanyName { get; set; }
         public long SellerCompanyId { get; set; }
+        public string? SellerCompanyName { get; set; }
         public string Status { get; set; } = "pending_seller_approval";
         public decimal DeliveryCharge { get; set; }
         public string? Notes { get; set; }
         public DateTimeOffset CreatedAt { get; set; }
+        public DateTimeOffset? UpdatedAt { get; set; }
         public List<BuyerCustomRequestItemViewDto> Items { get; set; } = new();
     }
 

@@ -31,5 +31,8 @@ namespace Marketplace.Api.Models
 
         [JsonPropertyName("staticDesc")]
         public string? StaticDesc { get; set; }
+
+        [JsonPropertyName("companyId")]
+        public long? CompanyId { get; set; }
     }
 }

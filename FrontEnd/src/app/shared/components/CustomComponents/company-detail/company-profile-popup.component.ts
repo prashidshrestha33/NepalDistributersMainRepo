@@ -53,6 +53,16 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
   nestedCategories: Category[] = [];
   selectedCategoryIds: number[] = [];
   isAuthorizedToEditCategories = false;
+  isAdminUser = false;
+
+  creditHistoryTop10: any[] = [];
+  fullCreditHistory: any[] = [];
+  showFullCreditHistoryModal = false;
+  loadingFullCreditHistory = false;
+
+  get canEditAllFields(): boolean {
+    return this.isAdminUser || (this.company?.approveFg || '').toUpperCase() === 'K';
+  }
 
 
   /* ---------------------- MAP ---------------------- */
@@ -115,6 +125,7 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
             this.company.registrationDocument
           );
         }
+        this.loadCreditHistoryTop10();
       },
       error: () => {
         this.loading = false;
@@ -182,7 +193,7 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
         : ''
     );
 
-    if (this.selectedFile) {
+    if (this.canEditAllFields && this.selectedFile) {
       formData.append(
         'Company.RegistrationDocument',
         this.company.registrationDocument ?? ''
@@ -190,7 +201,7 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
       formData.append('CompanyDocument', this.selectedFile);
     }
 
-    if (this.isAuthorizedToEditCategories) {
+    if (this.isAuthorizedToEditCategories && this.canEditAllFields) {
       formData.append('Company.AssignCategory', this.selectedCategoryIds.join(','));
     }
 
@@ -429,6 +440,9 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
         } else if (typeof roleVal === 'string') {
           roles = [roleVal];
         }
+
+        const cType = (claims['company_type'] || claims['companyType'] || '').toString().toUpperCase();
+        this.isAdminUser = cType === 'ADMIN' || roles.some(r => r.toLowerCase() === 'sadmin');
         
         this.isAuthorizedToEditCategories = roles.some(r => {
           const rLower = r.toLowerCase();
@@ -522,6 +536,40 @@ export class CompanyProfilePopupComponent implements OnInit, OnDestroy {
     }
     const cat = this.nestedCategories.find(c => Number(c.id) === Number(id));
     return cat ? cat.name : `Category ${id}`;
+  }
+
+  /* ---------------------- CREDIT HISTORY ---------------------- */
+
+  loadCreditHistoryTop10(): void {
+    if (!this.companyId) return;
+    this.companyService.getCreditHistory(this.companyId, 10).subscribe({
+      next: (res: any) => {
+        this.creditHistoryTop10 = res?.data || [];
+      },
+      error: () => {
+        this.creditHistoryTop10 = [];
+      }
+    });
+  }
+
+  openFullCreditHistory(): void {
+    if (!this.companyId) return;
+    this.showFullCreditHistoryModal = true;
+    this.loadingFullCreditHistory = true;
+    this.companyService.getCreditHistory(this.companyId).subscribe({
+      next: (res: any) => {
+        this.fullCreditHistory = res?.data || [];
+        this.loadingFullCreditHistory = false;
+      },
+      error: () => {
+        this.fullCreditHistory = [];
+        this.loadingFullCreditHistory = false;
+      }
+    });
+  }
+
+  closeFullCreditHistory(): void {
+    this.showFullCreditHistoryModal = false;
   }
 
   /* ---------------------- CLOSE POPUP ---------------------- */

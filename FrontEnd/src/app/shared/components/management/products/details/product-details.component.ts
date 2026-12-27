@@ -15,6 +15,7 @@ import {
 } from '../../../../services/management/management.service';
 import { AuthService } from '../../../../services/auth.service';
 import { environment } from '../../../../../../environments/environment';
+import Swal from 'sweetalert2';
 
 // Define ProductImage interface
 interface ProductImage {
@@ -278,7 +279,7 @@ export class ProductDetailsComponent implements OnInit {
     this.closeReason();
   }
 
-  private executeStatusUpdate(status: string, remarks: string) {
+  private executeStatusUpdate(status: string, remarks: string, approveNewStaticValues = false) {
     if (!this.product) return;
 
     // Experienced developer: Use AuthService to get synced claims from token
@@ -293,7 +294,8 @@ export class ProductDetailsComponent implements OnInit {
       id: this.product.id,
       action: status,
       remarks: remarks,
-      email: email
+      email: email,
+      approveNewStaticValues
     };
 
     this.productService.ApprovedProductById(this.product.id, payload).subscribe({
@@ -312,6 +314,27 @@ export class ProductDetailsComponent implements OnInit {
         }
       },
       error: (err) => {
+        if (err?.status === 409 && err?.error?.requiresStaticApproval) {
+          const items: any[] = err.error.unapprovedItems || [];
+          const listText = items.map(i => `${i.type}: "${i.value}"`).join(', ');
+          Swal.fire({
+            title: 'Unapproved Lookup Value(s)',
+            html: `<p style="font-size:13px;color:#475569;">There is a new added value: <strong>${listText}</strong>.</p>
+                   <p style="font-size:13px;color:#475569;margin-top:6px;">Do you want to approve this value and approve the product?</p>`,
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, Approve Both',
+            cancelButtonText: 'No',
+            confirmButtonColor: '#059669'
+          }).then(res => {
+            if (res.isConfirmed) {
+              this.executeStatusUpdate(status, remarks, true);
+            } else {
+              this.showSnackbar('Product cannot be approved until the Brand/Manufacture/Unit is approved or changed.', 'warning');
+            }
+          });
+          return;
+        }
         console.error('Error updating product status:', err);
         this.showSnackbar('Operation failed', 'error');
       },

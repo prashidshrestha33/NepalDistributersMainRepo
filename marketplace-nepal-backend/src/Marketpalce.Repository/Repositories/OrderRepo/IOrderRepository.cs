@@ -28,10 +28,14 @@ namespace Marketpalce.Repository.Repositories.OrderRepo
         Task<long> InsertNotificationLogAsync(long userId, long? companyId, string type, string payload, string isRead);
         Task UpdateNotificationLogStatusAsync(long notificationId, string isRead);
         Task ClearStaleFcmTokenAsync(string fcmToken);
-        Task<long> CreateBuyerCustomRequestAsync(BuyerCustomRequestDto req);
+        Task<(long RequestId, string Outcome)> CreateBuyerCustomRequestAsync(BuyerCustomRequestDto req);
         Task<IEnumerable<BuyerCustomRequestViewDto>> GetSellerCustomRequestsAsync(long sellerCompanyId);
-        Task<bool> ApproveBuyerCustomRequestAsync(long requestId, long sellerCompanyId, decimal? deliveryCharge = null);
-        Task<bool> RejectBuyerCustomRequestAsync(long requestId, long sellerCompanyId);
+        Task<string> ApproveBuyerCustomRequestAsync(long requestId, long sellerCompanyId, decimal? deliveryCharge = null, List<BuyerCustomRequestItemInput>? expectedItems = null);
+        Task<string> RejectBuyerCustomRequestAsync(long requestId, long sellerCompanyId, List<BuyerCustomRequestItemInput>? expectedItems = null);
+        Task<IEnumerable<BuyerCustomRequestViewDto>> GetBuyerCustomRequestsForBuyerAsync(long buyerCompanyId);
+        Task<bool> BuyerApproveCustomRequestAsync(long requestId, long buyerCompanyId);
+        Task<bool> BuyerRejectCustomRequestAsync(long requestId, long buyerCompanyId);
+        Task<(int NewRequestsCount, int NewBidsCount, List<dynamic> RecentRequests, List<dynamic> RecentBids)> GetLoginActivitySummaryAsync(long companyId, string companyType, DateTimeOffset since);
         Task<IEnumerable<dynamic>> GetAdminTransactionsAsync();
     }
 

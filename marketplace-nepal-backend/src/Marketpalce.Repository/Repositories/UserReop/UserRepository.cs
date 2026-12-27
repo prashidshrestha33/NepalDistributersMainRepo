@@ -32,6 +32,7 @@ namespace Marketpalce.Repository.Repositories.UserReop
     users.fmc_token AS FmcToken,
     case when isnull(companie.approve_fg,'n')='y' then 'y'
          when UPPER(isnull(companie.approve_fg,'n'))='S' then 's'
+         when UPPER(isnull(companie.approve_fg,'n'))='K' then 'k'
          else 'n'
     end AS ApproveFG,
     companie.suspendts AS SuspendTs,

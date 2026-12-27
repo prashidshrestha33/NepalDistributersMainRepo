@@ -269,6 +269,7 @@ this.isLoading=true;
   }
 
   private navigateAfterLogin() {
+    sessionStorage.setItem('showPostLoginSummary', '1');
     this.notificationService.requestPermission();
     const navigationPath = this.returnUrl.startsWith('/') 
       ? this.returnUrl 

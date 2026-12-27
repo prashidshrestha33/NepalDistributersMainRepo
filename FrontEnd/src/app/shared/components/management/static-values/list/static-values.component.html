@@ -79,9 +79,9 @@
             </td>
             <td class="font-semibold text-slate-900">{{ item.staticData }}</td>
             <td *ngIf="requiresApproval">
-              <span [ngClass]="isApproved(item) ? 'saas-badge-success' : 'saas-badge-warning'">
-                <span class="h-1.5 w-1.5 rounded-full" [ngClass]="isApproved(item) ? 'bg-emerald-500' : 'bg-amber-500'"></span>
-                {{ isApproved(item) ? 'Approved' : 'Pending Approval' }}
+              <span [ngClass]="isRejected(item) ? 'saas-badge-danger' : (isApproved(item) ? 'saas-badge-success' : 'saas-badge-warning')">
+                <span class="h-1.5 w-1.5 rounded-full" [ngClass]="isRejected(item) ? 'bg-rose-500' : (isApproved(item) ? 'bg-emerald-500' : 'bg-amber-500')"></span>
+                {{ isRejected(item) ? 'Rejected' : (isApproved(item) ? 'Approved' : 'Pending Approval') }}
               </span>
             </td>
             <td class="text-right">
@@ -91,6 +91,13 @@
                   class="saas-icon-btn bg-emerald-50 text-emerald-600 hover:bg-emerald-100">
                   <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                </button>
+                <button *ngIf="isSuperAdmin && requiresApproval && !isRejected(item)"
+                  (click)="rejectEntry(item)" title="Reject"
+                  class="saas-icon-btn bg-rose-50 text-rose-600 hover:bg-rose-100">
+                  <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
                 <a [routerLink]="['/management/static-values/add']" [queryParams]="{ staticid: item.staticId, catalogId: catalogId }"

@@ -375,9 +375,22 @@ namespace Marketplace.Api.Controllers
                 WHERE request_id = @RequestId;",
                 new { Qty = finalQty, Price = finalPrice, ApprovedBy = adminEmail, RequestId = requestId });
 
-            await _db.ExecuteAsync(
-                "UPDATE dbo.companies SET credits = ISNULL(credits, 0) + @Qty, updated_at = SYSUTCDATETIME() WHERE id = @CompanyId;",
+            var newBalance = await _db.QuerySingleOrDefaultAsync<int?>(
+                "UPDATE dbo.companies SET credits = ISNULL(credits, 0) + @Qty, updated_at = SYSUTCDATETIME() OUTPUT INSERTED.credits WHERE id = @CompanyId;",
                 new { Qty = finalQty, CompanyId = companyId });
+
+            await _db.ExecuteAsync(@"
+                INSERT INTO dbo.company_credit_history (company_id, change_amount, balance_after, activity, reference_id, created_at, created_by)
+                VALUES (@CompanyId, @ChangeAmount, @BalanceAfter, @Activity, @ReferenceId, SYSUTCDATETIME(), @CreatedBy);",
+                new
+                {
+                    CompanyId = companyId,
+                    ChangeAmount = finalQty,
+                    BalanceAfter = newBalance,
+                    Activity = $"Credit Request #{requestId} Approved",
+                    ReferenceId = requestId,
+                    CreatedBy = adminEmail
+                });
 
             // Notify requesting company (Push + Email) that credits were added
             try

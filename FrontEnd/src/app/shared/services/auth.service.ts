@@ -374,6 +374,7 @@ export class AuthService {
    * Uses replaceUrl: true to clear browser history and prevent back button access
    */
   logout(): void {
+    localStorage.setItem('lastLogoutAt', new Date().toISOString());
     localStorage.removeItem('token');
     sessionStorage.removeItem('token');
     

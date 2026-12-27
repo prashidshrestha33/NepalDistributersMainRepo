@@ -1,10 +1,14 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { BaseChartDirective } from 'ng2-charts';
 import { Chart, registerables, ChartConfiguration, ChartOptions } from 'chart.js';
+import Swal from 'sweetalert2';
 import { ApiGatewayService } from '../../shared/services/api-gateway.service';
 import { AuthService } from '../../shared/services/auth.service';
+import { CompanyService } from '../../shared/services/management/company.service';
+import { environment } from '../../../environments/environment';
 
 Chart.register(...registerables);
 
@@ -35,7 +39,7 @@ interface CategoryRequestItem {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterModule, BaseChartDirective],
+  imports: [CommonModule, FormsModule, RouterModule, BaseChartDirective],
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.css']
 })
@@ -73,6 +77,22 @@ export class DashboardComponent implements OnInit {
   monthlySeries: { label: string; amount: number }[] = [];
   orders: DashboardOrder[] = [];
   latestCategoryRequests: CategoryRequestItem[] = [];
+
+  // Advertisements & Notice Board
+  noticeBoardAds: any[] = [];
+  dashboardAds: any[] = [];
+  showNoticeBoardModal = false;
+  showPushAdModal = false;
+  adSlideIndex = new Map<number, number>();
+  companiesList: any[] = [];
+  adForm = {
+    companyType: 'ALL',
+    companyId: '',
+    note: '',
+    showInNoticeBoard: false
+  };
+  adFiles: File[] = [];
+  adSubmitting = false;
 
   lineChartData: ChartConfiguration<'line'>['data'] = {
     labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
@@ -175,13 +195,101 @@ export class DashboardComponent implements OnInit {
 
   constructor(
     private apiGateway: ApiGatewayService,
-    private authService: AuthService
+    private authService: AuthService,
+    private companyService: CompanyService
   ) {}
 
   ngOnInit(): void {
     this.isSuperAdmin = this.authService.isSuperAdmin();
     this.companyType = this.authService.getUserRoleAndCompanyType().companyType || '';
     this.loadDashboard();
+    this.loadAdvertisements();
+    if (this.isSuperAdmin) {
+      this.companyService.getCompanys().subscribe({
+        next: (list: any[]) => { this.companiesList = list || []; },
+        error: () => {}
+      });
+    }
+  }
+
+  loadAdvertisements(): void {
+    this.apiGateway.get<any>('/api/Advertisements/feed', { requiresAuth: true }).subscribe({
+      next: (res) => {
+        this.noticeBoardAds = res?.noticeBoard || [];
+        this.dashboardAds = res?.dashboardAds || [];
+      },
+      error: () => {}
+    });
+  }
+
+  getAdImageUrl(fileName: string): string {
+    return `${environment.apiBaseUrl}/api/CompanyFile?fileName=${encodeURIComponent(fileName)}`;
+  }
+
+  getAdSlideIndex(adId: number): number {
+    return this.adSlideIndex.get(adId) || 0;
+  }
+
+  prevAdSlide(ad: any, event?: MouseEvent): void {
+    if (event) event.stopPropagation();
+    const len = ad?.images?.length || 0;
+    if (len <= 1) return;
+    const cur = this.getAdSlideIndex(ad.advertisementId);
+    this.adSlideIndex.set(ad.advertisementId, (cur - 1 + len) % len);
+  }
+
+  nextAdSlide(ad: any, event?: MouseEvent): void {
+    if (event) event.stopPropagation();
+    const len = ad?.images?.length || 0;
+    if (len <= 1) return;
+    const cur = this.getAdSlideIndex(ad.advertisementId);
+    this.adSlideIndex.set(ad.advertisementId, (cur + 1) % len);
+  }
+
+  setAdSlide(adId: number, idx: number): void {
+    this.adSlideIndex.set(adId, idx);
+  }
+
+  openPushAdModal(): void {
+    this.adForm = { companyType: 'ALL', companyId: '', note: '', showInNoticeBoard: false };
+    this.adFiles = [];
+    this.showPushAdModal = true;
+  }
+
+  onAdFilesSelected(event: any): void {
+    const files: FileList = event?.target?.files;
+    if (!files) return;
+    this.adFiles = Array.from(files);
+  }
+
+  submitAdvertisement(): void {
+    if (!this.adForm.note.trim() && this.adFiles.length === 0) {
+      Swal.fire('Required', 'Please enter a note or attach at least one image.', 'warning');
+      return;
+    }
+
+    const fd = new FormData();
+    fd.append('companyType', this.adForm.companyType || 'ALL');
+    if (this.adForm.companyId) fd.append('companyId', String(this.adForm.companyId));
+    fd.append('note', this.adForm.note.trim());
+    fd.append('showInNoticeBoard', String(!!this.adForm.showInNoticeBoard));
+    for (const f of this.adFiles) {
+      fd.append('files', f);
+    }
+
+    this.adSubmitting = true;
+    this.apiGateway.post<any>('/api/Advertisements', fd, { requiresAuth: true }).subscribe({
+      next: () => {
+        this.adSubmitting = false;
+        this.showPushAdModal = false;
+        Swal.fire('Published!', 'Advertisement published successfully.', 'success');
+        this.loadAdvertisements();
+      },
+      error: (err) => {
+        this.adSubmitting = false;
+        Swal.fire('Error', err?.error?.message || 'Failed to publish advertisement.', 'error');
+      }
+    });
   }
 
   loadDashboard(): void {

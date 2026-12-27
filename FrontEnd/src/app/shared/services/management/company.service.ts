@@ -32,7 +32,7 @@ export interface company {
 export interface ApproveCompanyRequest {
   companyId: number;
   assignCategory?: string;
-  approveFg?: 'Y' | 'N' | 'S';
+  approveFg?: 'Y' | 'N' | 'S' | 'K';
   rejectComment?: string;
   suspendTs?: string | null;
 }
@@ -187,6 +187,11 @@ export class CompanyService {
       data,
       { requiresAuth: true } // pass auth if needed
     );
+  }
+
+  getCreditHistory(companyId: number, limit?: number): Observable<any> {
+    const query = limit ? `?limit=${limit}` : '';
+    return this.http.get<any>(`${this.apiUrl}/${companyId}/credit-history${query}`);
   }
 
 

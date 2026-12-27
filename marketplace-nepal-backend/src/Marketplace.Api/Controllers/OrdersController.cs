@@ -257,8 +257,20 @@ namespace Marketplace.Api.Controllers
                 if (long.TryParse(buyerClaim, out var cid) && cid > 0)
                     req.BuyerCompanyId = cid;
 
-                var requestId = await _orderService.CreateBuyerCustomRequestAsync(req);
-                return Ok(new { success = true, requestId, message = "Custom request sent to seller for approval." });
+                var (requestId, outcome) = await _orderService.CreateBuyerCustomRequestAsync(req);
+                if (outcome == "unchanged")
+                {
+                    return Conflict(new
+                    {
+                        success = false,
+                        message = "You have already sent this exact request to the seller. Please change your selection to update it."
+                    });
+                }
+
+                var msg = outcome == "updated"
+                    ? "Your pending request has been updated for the seller."
+                    : "Custom request sent to seller for approval.";
+                return Ok(new { success = true, requestId, outcome, message = msg });
             }
             catch (Exception ex)
             {
@@ -285,6 +297,7 @@ namespace Marketplace.Api.Controllers
         public class ApproveCustomRequestPayload
         {
             public decimal? DeliveryCharge { get; set; }
+            public List<BuyerCustomRequestItemInput>? ExpectedItems { get; set; }
         }
 
         [HttpPost("seller-custom-request/{requestId}/approve")]
@@ -294,9 +307,98 @@ namespace Marketplace.Api.Controllers
             try
             {
                 long sellerCompanyId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id"));
-                var ok = await _orderService.ApproveBuyerCustomRequestAsync(requestId, sellerCompanyId, payload?.DeliveryCharge);
-                if (!ok) return NotFound(new { success = false, message = "Request not found." });
-                return Ok(new { success = true, message = "Custom request approved and order confirmed." });
+                var status = await _orderService.ApproveBuyerCustomRequestAsync(requestId, sellerCompanyId, payload?.DeliveryCharge, payload?.ExpectedItems);
+                if (string.IsNullOrEmpty(status)) return NotFound(new { success = false, message = "Request not found." });
+                if (status == "stale")
+                {
+                    return Conflict(new
+                    {
+                        success = false,
+                        message = "The buyer has updated this request. Please refresh the page before taking any action."
+                    });
+                }
+                var msg = status == "pending_buyer_approval"
+                    ? "Delivery charge updated and sent to buyer for approval."
+                    : "Custom request approved and order confirmed.";
+                return Ok(new { success = true, status, message = msg });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpGet("buyer-custom-requests")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        public async Task<IActionResult> GetBuyerCustomRequests()
+        {
+            try
+            {
+                long buyerCompanyId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id"));
+                var list = await _orderService.GetBuyerCustomRequestsForBuyerAsync(buyerCompanyId);
+                return Ok(new { success = true, data = list });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost("buyer-custom-request/{requestId}/buyer-approve")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        public async Task<IActionResult> BuyerApproveCustomRequest(long requestId)
+        {
+            try
+            {
+                long buyerCompanyId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id"));
+                var ok = await _orderService.BuyerApproveCustomRequestAsync(requestId, buyerCompanyId);
+                if (!ok) return NotFound(new { success = false, message = "Pending request not found." });
+                return Ok(new { success = true, message = "Request approved and order confirmed." });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost("buyer-custom-request/{requestId}/buyer-reject")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer", Roles = "admin,editor")]
+        public async Task<IActionResult> BuyerRejectCustomRequest(long requestId)
+        {
+            try
+            {
+                long buyerCompanyId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id"));
+                var ok = await _orderService.BuyerRejectCustomRequestAsync(requestId, buyerCompanyId);
+                if (!ok) return NotFound(new { success = false, message = "Pending request not found." });
+                return Ok(new { success = true, message = "Request rejected." });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpGet("login-summary")]
+        [Authorize]
+        public async Task<IActionResult> GetLoginSummary([FromQuery] string? since = null)
+        {
+            try
+            {
+                long companyId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id") ?? "0");
+                string companyType = HttpContext.User.GetClaimValue("company_type") ?? "";
+                DateTimeOffset sinceDt = DateTimeOffset.UtcNow.AddDays(-1);
+                if (!string.IsNullOrWhiteSpace(since) && DateTimeOffset.TryParse(since, out var parsed))
+                    sinceDt = parsed;
+
+                var summary = await _orderService.GetLoginActivitySummaryAsync(companyId, companyType, sinceDt);
+                return Ok(new
+                {
+                    success = true,
+                    newRequestsCount = summary.NewRequestsCount,
+                    newBidsCount = summary.NewBidsCount,
+                    recentRequests = summary.RecentRequests,
+                    recentBids = summary.RecentBids
+                });
             }
             catch (Exception ex)
             {
@@ -306,13 +408,21 @@ namespace Marketplace.Api.Controllers
 
         [HttpPost("seller-custom-request/{requestId}/reject")]
         [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer", Roles = "admin,editor")]
-        public async Task<IActionResult> RejectSellerCustomRequest(long requestId)
+        public async Task<IActionResult> RejectSellerCustomRequest(long requestId, [FromBody] ApproveCustomRequestPayload? payload = null)
         {
             try
             {
                 long sellerCompanyId = Convert.ToInt64(HttpContext.User.GetClaimValue("company_id"));
-                var ok = await _orderService.RejectBuyerCustomRequestAsync(requestId, sellerCompanyId);
-                if (!ok) return NotFound(new { success = false, message = "Request not found." });
+                var status = await _orderService.RejectBuyerCustomRequestAsync(requestId, sellerCompanyId, payload?.ExpectedItems);
+                if (string.IsNullOrEmpty(status)) return NotFound(new { success = false, message = "Request not found." });
+                if (status == "stale")
+                {
+                    return Conflict(new
+                    {
+                        success = false,
+                        message = "The buyer has updated this request. Please refresh the page before taking any action."
+                    });
+                }
                 return Ok(new { success = true, message = "Custom request rejected." });
             }
             catch (Exception ex)

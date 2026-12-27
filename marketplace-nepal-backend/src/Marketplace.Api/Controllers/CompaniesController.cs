@@ -154,11 +154,18 @@ namespace Marketplace.Api.Controllers
 
                     foreach (var email in emails)
                     {
-                        await _emailService.SendAsync(
-                            email,
-                            "Company Approved - Nepal Distributors",
-                            html
-                        );
+                        try
+                        {
+                            await _emailService.SendAsync(
+                                email,
+                                "Company Approved - Nepal Distributors",
+                                html
+                            );
+                        }
+                        catch (Exception mailEx)
+                        {
+                            Console.WriteLine($"Company approval email failed for {email}: {mailEx.Message}");
+                        }
                     }
                 }
 
@@ -221,7 +228,7 @@ namespace Marketplace.Api.Controllers
         [HttpPost("update")]
         [Consumes("multipart/form-data")]
         [RequestSizeLimit(20_000_000)]
-        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler", Roles = "admin")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer,ADMIN", Roles = "admin")]
         public async Task<IActionResult> UpdateCompany([FromForm] ComponieUpdateCommonModel model)
         {
             if (model?.Company == null)
@@ -229,8 +236,14 @@ namespace Marketplace.Api.Controllers
 
             try
             {
-                // 📎 Handle document upload
-                if (model.CompanyDocument != null && model.CompanyDocument.Length > 0)
+                var isAdmin = string.Equals(User.FindFirst("company_type")?.Value, "ADMIN", StringComparison.OrdinalIgnoreCase);
+                long.TryParse(model.Company.CompanyId, out var targetCompanyId);
+                var existingCompany = targetCompanyId > 0 ? await _companies.GetByIdAsync(targetCompanyId) : null;
+                var isKycRequired = string.Equals(existingCompany?.ApproveFg, "K", StringComparison.OrdinalIgnoreCase);
+                var canEditAllFields = isAdmin || isKycRequired;
+
+                // 📎 Handle document upload (only for Admin or KYC Required state)
+                if (canEditAllFields && model.CompanyDocument != null && model.CompanyDocument.Length > 0)
                 {
                     const long MaxFileBytes = 10 * 1024 * 1024;
                     if (model.CompanyDocument.Length > MaxFileBytes)
@@ -260,25 +273,32 @@ namespace Marketplace.Api.Controllers
                     geo = GeoHelper.ParseGeoPoint(model.Company.GoogleMapLocation);
                 }
 
-                var company = new Company
-                {
-                    Componeyid = model.Company.CompanyId,
-                    Name = model.Company.Name?.Trim() ?? string.Empty,
-                    ContactPerson = model.Company.CompamyPerson,
-                    RegistrationDocument = model.Company.RegistrationDocument,
-                    CompanyType = model.Company.CompanyType,
-                    MobilePhone = model.Company.MobilePhone,
-                    LandlinePhone = model.Company.LandLinePhone,
-                    Location = model.Company.Address,
-                    GoogleMapLocationpoint = geo,
-                    Status = "updated",
-                    ApproveFg = "n"
-                };
+                var company = canEditAllFields
+                    ? new Company
+                    {
+                        Componeyid = model.Company.CompanyId,
+                        Name = model.Company.Name?.Trim(),
+                        ContactPerson = model.Company.CompamyPerson,
+                        RegistrationDocument = model.Company.RegistrationDocument,
+                        CompanyType = model.Company.CompanyType,
+                        MobilePhone = model.Company.MobilePhone,
+                        LandlinePhone = model.Company.LandLinePhone,
+                        Location = model.Company.Address,
+                        GoogleMapLocationpoint = geo,
+                        Status = "updated"
+                    }
+                    : new Company
+                    {
+                        Componeyid = model.Company.CompanyId,
+                        Location = model.Company.Address,
+                        GoogleMapLocationpoint = geo
+                    };
+
                 var updated = await _companies.UpdateCompanyAsync(company);
                 if (updated <= 0)
                     return NotFound(new { error = "Company not found." });
 
-                if (model.Company.AssignCategory != null)
+                if (canEditAllFields && model.Company.AssignCategory != null)
                 {
                     long companyId = long.Parse(model.Company.CompanyId);
                     await _companies.ClearCompanyCategoriesAsync(companyId);
@@ -363,8 +383,22 @@ namespace Marketplace.Api.Controllers
         {
             if (payload == null || payload.Amount == 0)
                 return BadRequest(new { success = false, message = "Credit amount must be non-zero." });
-            var newCredits = await _companies.AddCompanyCreditsAsync(id, payload.Amount);
+            var adminEmail = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? "admin";
+            var newCredits = await _companies.AddCompanyCreditsAsync(id, payload.Amount, createdBy: adminEmail);
             return Ok(new { success = true, credits = newCredits, message = "Credits updated successfully." });
+        }
+
+        [HttpGet("{id:long}/credit-history")]
+        [AuthorizeRoles(CompanyTypes = "Manufacturer,Wholesaler,Distributor,Dealer,Retailer,ADMIN", Roles = "admin")]
+        public async Task<IActionResult> GetCreditHistory(long id, [FromQuery] int? limit = null)
+        {
+            var isAdmin = string.Equals(User.FindFirst("company_type")?.Value, "ADMIN", StringComparison.OrdinalIgnoreCase);
+            var userCompanyId = User.FindFirst("company_id")?.Value;
+            if (!isAdmin && userCompanyId != id.ToString())
+                return Forbid();
+
+            var history = await _companies.GetCreditHistoryAsync(id, limit);
+            return Ok(new { success = true, data = history });
         }
     }
 

@@ -17,11 +17,39 @@
       <div class="filtered-badge">
         Filtered: <strong>{{ filteredRequests.length }}</strong>
       </div>
+      <div class="inline-flex items-center rounded-xl bg-white p-1 border border-slate-200 shadow-xs">
+        <button type="button" (click)="viewMode = 'list'" title="List View"
+          [ngClass]="viewMode === 'list' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'"
+          class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all">
+          List
+        </button>
+        <button type="button" (click)="viewMode = 'grid'" title="Grid View"
+          [ngClass]="viewMode === 'grid' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'"
+          class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all">
+          Grid
+        </button>
+      </div>
     </div>
   </div>
 
+  <!-- Tabs -->
+  <div class="flex flex-wrap items-center gap-2 mb-4">
+    <button type="button" (click)="switchTab('pending')"
+      [ngClass]="activeTab === 'pending' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'"
+      class="px-4 py-2 rounded-xl text-xs font-bold transition-all">
+      Active Requests
+      <span class="ml-1.5 rounded-full bg-teal-500/20 px-2 py-0.5 text-[11px]" *ngIf="groupedRequests.length > 0">{{ groupedRequests.length }}</span>
+    </button>
+    <button type="button" (click)="switchTab('sent')"
+      [ngClass]="activeTab === 'sent' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'"
+      class="px-4 py-2 rounded-xl text-xs font-bold transition-all">
+      Sent &amp; Outcomes
+      <span class="ml-1.5 rounded-full bg-slate-500/20 px-2 py-0.5 text-[11px]" *ngIf="groupedSentQuotations.length > 0">{{ groupedSentQuotations.length }}</span>
+    </button>
+  </div>
+
   <!-- Filters Row -->
-  <div class="filters-row">
+  <div class="filters-row" *ngIf="activeTab === 'pending'">
     <div class="filter-actions-left">
       <span class="filters-label">
         <span class="filter-icon">⚙</span> FILTERS
@@ -51,7 +79,7 @@
   </div>
 
   <!-- Inbox list -->
-  <div class="requests-list" *ngIf="!loading">
+  <div class="requests-list" *ngIf="!loading && activeTab === 'pending'" [ngClass]="viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 !space-y-0' : ''">
     <div *ngIf="filteredRequests.length === 0" class="empty-state-container">
       <h3>No matching requests</h3>
       <p>Try resetting your location filter or search query.</p>
@@ -147,6 +175,81 @@
     </div>
   </div>
 
+  <!-- Sent & Outcomes Tab -->
+  <div *ngIf="!loading && activeTab === 'sent'" class="space-y-4">
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" (click)="sentStatusFilter = 'all'"
+        [ngClass]="sentStatusFilter === 'all' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200'"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold">All</button>
+      <button type="button" (click)="sentStatusFilter = 'open'"
+        [ngClass]="sentStatusFilter === 'open' ? 'bg-amber-600 text-white' : 'bg-white text-slate-600 border border-slate-200'"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold">Open / Pending</button>
+      <button type="button" (click)="sentStatusFilter = 'approved'"
+        [ngClass]="sentStatusFilter === 'approved' ? 'bg-emerald-600 text-white' : 'bg-white text-slate-600 border border-slate-200'"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold">Approved</button>
+      <button type="button" (click)="sentStatusFilter = 'rejected'"
+        [ngClass]="sentStatusFilter === 'rejected' ? 'bg-rose-600 text-white' : 'bg-white text-slate-600 border border-slate-200'"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold">Rejected</button>
+      <button type="button" (click)="sentStatusFilter = 'other_approved'"
+        [ngClass]="sentStatusFilter === 'other_approved' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200'"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold">Other Seller Approved</button>
+    </div>
+
+    <div *ngIf="filteredSentQuotations.length === 0" class="empty-state-container">
+      <h3>No sent quotations</h3>
+      <p>Quotations you have submitted will appear here with their live status.</p>
+    </div>
+
+    <div [ngClass]="viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4' : 'space-y-4'">
+      <div *ngFor="let q of filteredSentQuotations" class="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">{{ q.orderNumber }}</span>
+            <span class="text-xs font-semibold text-slate-500">{{ q.quoteNumber }}</span>
+          </div>
+          <span class="rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider"
+            [ngClass]="{
+              'bg-amber-50 text-amber-700 border border-amber-200': q.status === 'open',
+              'bg-emerald-50 text-emerald-700 border border-emerald-200': q.status === 'approved',
+              'bg-rose-50 text-rose-700 border border-rose-200': q.status === 'rejected',
+              'bg-indigo-50 text-indigo-700 border border-indigo-200': q.status === 'other_approved'
+            }">
+            {{ q.status === 'other_approved' ? 'Other Seller Approved' : q.status === 'open' ? 'Open' : (q.status | titlecase) }}
+          </span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500 uppercase text-[10px]">
+                <th class="py-1.5 pr-2">Product</th>
+                <th class="py-1.5 px-2 text-right">Qty</th>
+                <th class="py-1.5 px-2 text-right">Rate</th>
+                <th class="py-1.5 pl-2 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let item of q.items" class="border-b border-slate-100 last:border-b-0">
+                <td class="py-1.5 pr-2 font-semibold text-slate-800">
+                  {{ item.productName }}
+                  <div *ngIf="item.itemNote" class="text-[11px] font-normal text-slate-500">Note: {{ item.itemNote }}</div>
+                </td>
+                <td class="py-1.5 px-2 text-right tabular-nums">{{ item.quotedQuantity }}</td>
+                <td class="py-1.5 px-2 text-right tabular-nums">Rs {{ item.unitRate | number:'1.2-2' }}</td>
+                <td class="py-1.5 pl-2 text-right font-bold tabular-nums">Rs {{ item.totalAmount | number:'1.2-2' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs text-slate-500">
+          <span>📅 {{ q.createdAt | date:'MMM d, y h:mm a' }}</span>
+          <span>Delivery: <strong class="text-slate-800">Rs {{ q.deliveryCharge | number:'1.2-2' }}</strong> · Total: <strong class="text-slate-900">Rs {{ getSentQuoteTotal(q) | number:'1.2-2' }}</strong></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
 </div>
 
 
@@ -206,6 +309,7 @@
               <th>PRODUCT DETAILS</th>
               <th width="100px">QUANTITY</th>
               <th width="160px">UNIT RATE (RS.)</th>
+              <th width="180px">CUSTOM NOTE</th>
               <th width="90px">VAT (13%)</th>
               <th width="120px">SUBTOTAL</th>
             </tr>
@@ -235,6 +339,10 @@
                   <span class="currency-prefix">Rs.</span>
                   <input type="number" [disabled]="!item.selected" [(ngModel)]="item.unitRate" min="0" placeholder="0.00" class="rate-input-field">
                 </div>
+              </td>
+              <td>
+                <input type="text" [disabled]="!item.selected" [(ngModel)]="item.note" placeholder="Item note (optional)"
+                  class="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs text-slate-700 bg-white focus:border-teal-500 focus:outline-none">
               </td>
               <td class="text-center">
                 <input type="checkbox" [disabled]="!item.selected" [(ngModel)]="item.hasVat" class="vat-checkbox-field">

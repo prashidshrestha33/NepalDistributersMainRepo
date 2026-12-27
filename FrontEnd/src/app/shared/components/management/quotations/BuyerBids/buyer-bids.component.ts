@@ -13,7 +13,8 @@ import { QuotationService, OrderService } from '../../../../services/management/
   styleUrls: ['./buyer-bids.component.css']
 })
 export class BuyerBidsComponent implements OnInit {
-  activeTab: 'my-orders' | 'inbox' | 'history' = 'my-orders';
+  activeTab: 'my-orders' | 'inbox' | 'seller-requests' | 'history' = 'my-orders';
+  viewMode: 'list' | 'grid' = 'list';
 
   // Company orders list
   myOrders: any[] = [];
@@ -24,6 +25,7 @@ export class BuyerBidsComponent implements OnInit {
   // Flat rows from API, grouped into order cards
   inboxOrders: any[] = [];   // Array of { orderId, orderNumber, orderCreatedAt, quotes: [...] }
   historyOrders: any[] = [];
+  sellerRequests: any[] = [];
 
   loading = false;
   error: string | null = null;
@@ -88,6 +90,80 @@ export class BuyerBidsComponent implements OnInit {
         this.loading = false;
       }
     });
+
+    this.mgtService.getBuyerCustomRequestsForBuyer().subscribe({
+      next: (res: any) => {
+        const list = res?.data || res?.result || res || [];
+        this.sellerRequests = Array.isArray(list) ? list : [];
+      },
+      error: (err) => {
+        console.error('Error loading seller requests:', err);
+      }
+    });
+  }
+
+  get pendingSellerRequestsCount(): number {
+    return this.sellerRequests.filter(r => r.status === 'pending_buyer_approval').length;
+  }
+
+  getSellerRequestTotal(req: any): number {
+    const itemsSum = (req.items || []).reduce((sum: number, i: any) => sum + (Number(i.lineTotal) || 0), 0);
+    return itemsSum + (Number(req.deliveryCharge) || 0);
+  }
+
+  async approveSellerRequest(req: any) {
+    const confirmRes = await Swal.fire({
+      title: 'Approve Updated Delivery?',
+      text: `Confirm order with updated delivery charge Rs ${Number(req.deliveryCharge || 0).toFixed(2)}?`,
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#0d9488',
+      cancelButtonColor: '#64748b',
+      confirmButtonText: 'Yes, Approve'
+    });
+    if (!confirmRes.isConfirmed) return;
+
+    this.mgtService.buyerApproveCustomRequest(req.requestId).subscribe({
+      next: () => {
+        Swal.fire({
+          title: 'Confirmed!',
+          text: 'Order confirmed! Redirecting to track order...',
+          icon: 'success',
+          timer: 1500,
+          showConfirmButton: false
+        }).then(() => {
+          this.router.navigate(['/management/orders/track', req.orderId]);
+        });
+      },
+      error: (err) => {
+        console.error(err);
+        Swal.fire('Error', err?.error?.message || 'Failed to approve request.', 'error');
+      }
+    });
+  }
+
+  async rejectSellerRequest(req: any) {
+    const confirmRes = await Swal.fire({
+      title: 'Reject Seller Request?',
+      text: 'Are you sure you want to reject this updated delivery charge?',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#e11d48',
+      cancelButtonColor: '#64748b',
+      confirmButtonText: 'Yes, Reject'
+    });
+    if (!confirmRes.isConfirmed) return;
+
+    this.mgtService.buyerRejectCustomRequest(req.requestId).subscribe({
+      next: () => {
+        Swal.fire('Rejected', 'Seller request rejected.', 'success');
+        this.loadDashboard();
+      },
+      error: (err) => {
+        console.error(err);
+        Swal.fire('Error', err?.error?.message || 'Failed to reject request.', 'error');
+      }
+    });
   }
 
   /**
@@ -149,7 +225,8 @@ export class BuyerBidsComponent implements OnInit {
         customQuantity: qty,
         selected: true,
         unitRate: row.unitRate,
-        totalAmount: row.totalAmount
+        totalAmount: row.totalAmount,
+        itemNote: row.itemNote || ''
       });
     }
 
@@ -234,20 +311,21 @@ export class BuyerBidsComponent implements OnInit {
     };
 
     this.mgtService.submitBuyerCustomRequest(payload).subscribe({
-      next: () => {
+      next: (res: any) => {
         Swal.fire({
-          title: 'Sent!',
-          text: 'Custom request sent to the seller for approval.',
+          title: res?.outcome === 'updated' ? 'Request Updated!' : 'Sent!',
+          text: res?.message || 'Custom request sent to the seller for approval.',
           icon: 'success',
           confirmButtonColor: '#0d9488'
         });
       },
       error: (err) => {
         console.error(err);
+        const msg = err?.error?.message || 'Failed to send custom request. Please try again.';
         Swal.fire({
-          title: 'Failed',
-          text: 'Failed to send custom request. Please try again.',
-          icon: 'error',
+          title: err?.status === 409 ? 'Already Sent' : 'Failed',
+          text: msg,
+          icon: err?.status === 409 ? 'info' : 'error',
           confirmButtonColor: '#0d9488'
         });
       }
@@ -302,7 +380,7 @@ export class BuyerBidsComponent implements OnInit {
     this.expandedOrderId = Number(orderId);
   }
 
-  switchTab(tab: 'my-orders' | 'inbox' | 'history') {
+  switchTab(tab: 'my-orders' | 'inbox' | 'seller-requests' | 'history') {
     this.activeTab = tab;
     this.expandedOrderId = null;
   }

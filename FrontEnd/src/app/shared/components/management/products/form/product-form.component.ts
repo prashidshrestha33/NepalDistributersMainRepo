@@ -87,6 +87,10 @@ export class ProductFormComponent implements OnInit {
   brands: StaticValue[] = [];
   filteredBrands: StaticValue[] = [];
   showBrandMenu = false;
+  brandCatalogId: number | null = null;
+  showAddBrand = false;
+  newBrandControl = new FormControl('');
+  addingBrand = false;
 
 
   /* -------------------- MANUFACTURE -------------------- */
@@ -95,10 +99,18 @@ export class ProductFormComponent implements OnInit {
   manufactures: StaticValue[] = [];
   filteredManufacture: StaticValue[] = [];
   showManufactureMenu = false;
+  manufactureCatalogId: number | null = null;
+  showAddManufacture = false;
+  newManufactureControl = new FormControl('');
+  addingManufacture = false;
 
 
   /* -------------------- UNIT -------------------- */
   units: StaticValue[] = [];
+  unitCatalogId: number | null = null;
+  showAddUnit = false;
+  newUnitControl = new FormControl('');
+  addingUnit = false;
 
   /* -------------------- IMAGES -------------------- */
 
@@ -265,11 +277,11 @@ export class ProductFormComponent implements OnInit {
       );
 
       if (brandCatalog) {
-
+        this.brandCatalogId = brandCatalog.catalogId;
         const data =
           await this.service.getStaticValues(brandCatalog.catalogId).toPromise();
 
-        this.brands = (data || []).filter((x: any) => ((x.approveFg ?? x.ApproveFg ?? '') + '').toUpperCase() === 'Y');
+        this.brands = data || [];
         this.filteredBrands = [...this.brands];
 
       }
@@ -282,11 +294,11 @@ export class ProductFormComponent implements OnInit {
       );
 
       if (manufactureCatalog) {
-
+        this.manufactureCatalogId = manufactureCatalog.catalogId;
         const data =
           await this.service.getStaticValues(manufactureCatalog.catalogId).toPromise();
 
-        this.manufactures = (data || []).filter((x: any) => ((x.approveFg ?? x.ApproveFg ?? '') + '').toUpperCase() === 'Y');
+        this.manufactures = data || [];
         this.filteredManufacture = [...this.manufactures];
 
       }
@@ -296,6 +308,7 @@ export class ProductFormComponent implements OnInit {
         c => c.catalogName === 'units'
       );
       if (unitCatalog) {
+        this.unitCatalogId = unitCatalog.catalogId;
         const data =
           await this.service.getStaticValues(unitCatalog.catalogId).toPromise();
         this.units = data || [];
@@ -577,6 +590,86 @@ export class ProductFormComponent implements OnInit {
 
   }
 
+  saveQuickStaticValue(type: 'brand' | 'manufacture' | 'unit'): void {
+    const control = type === 'brand'
+      ? this.newBrandControl
+      : type === 'manufacture'
+        ? this.newManufactureControl
+        : this.newUnitControl;
+    const catalogId = type === 'brand'
+      ? this.brandCatalogId
+      : type === 'manufacture'
+        ? this.manufactureCatalogId
+        : this.unitCatalogId;
+
+    const val = (control.value || '').trim();
+    if (!val || !catalogId) return;
+
+    if (type === 'brand') this.addingBrand = true;
+    else if (type === 'manufacture') this.addingManufacture = true;
+    else this.addingUnit = true;
+
+    const payload: any = {
+      catalogId,
+      staticValueKey: val,
+      staticData: val,
+      staticDesc: val,
+      approveFg: this.isAdmin ? 'Y' : 'N',
+      displayOrder: 999
+    };
+
+    this.service.createStaticValue(payload).subscribe({
+      next: () => {
+        this.service.getStaticValues(catalogId).subscribe({
+          next: (items: StaticValue[]) => {
+            const list = items || [];
+            const match = list.find(
+              x => (x.staticValueKey || '').trim().toLowerCase() === val.toLowerCase()
+            );
+
+            if (type === 'brand') {
+              this.brands = list;
+              this.filteredBrands = [...list];
+              if (match) this.selectBrand(match);
+              this.showAddBrand = false;
+              this.newBrandControl.setValue('');
+              this.addingBrand = false;
+            } else if (type === 'manufacture') {
+              this.manufactures = list;
+              this.filteredManufacture = [...list];
+              if (match) this.selectManufacture(match);
+              this.showAddManufacture = false;
+              this.newManufactureControl.setValue('');
+              this.addingManufacture = false;
+            } else {
+              this.units = list;
+              if (match) {
+                this.form.get('unit')?.setValue(match.staticValueKey);
+              } else {
+                this.form.get('unit')?.setValue(val);
+              }
+              this.showAddUnit = false;
+              this.newUnitControl.setValue('');
+              this.addingUnit = false;
+            }
+            this.cdr.markForCheck();
+          },
+          error: () => {
+            this.addingBrand = false;
+            this.addingManufacture = false;
+            this.addingUnit = false;
+          }
+        });
+      },
+      error: (err: any) => {
+        this.addingBrand = false;
+        this.addingManufacture = false;
+        this.addingUnit = false;
+        Swal.fire('Error', err?.error?.message || err?.error || `Failed to add ${type}.`, 'error');
+      }
+    });
+  }
+
 
   /* =========================================================
      CATEGORY
@@ -679,7 +772,7 @@ export class ProductFormComponent implements OnInit {
           showConfirmButton: false
         });
       },
-      error: (err) => {
+      error: (err: any) => {
         this.savingCompanyCategories = false;
         console.error('Failed to assign category:', err);
         Swal.fire('Error', 'Failed to assign category to the company.', 'error');

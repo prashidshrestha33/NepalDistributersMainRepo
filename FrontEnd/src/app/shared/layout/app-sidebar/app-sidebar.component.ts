@@ -97,6 +97,12 @@ export class AppSidebarComponent {
     // Build role-based dynamic navigation
     this.buildNavigation();
 
+    const claims = this.authService.getTokenClaims();
+    const isKycOnly = (claims?.approve_fg || '').toLowerCase() === 'k' && (claims?.company_type || '').toUpperCase() !== 'ADMIN';
+    if (isKycOnly) {
+      return;
+    }
+
     // Add Brand and Manufacture dynamically with crisp vector icons
     try {
       const catalogs: StaticValueCatalog[] = await firstValueFrom(this.staticValueService.getStaticValuesCatagory());
@@ -143,10 +149,17 @@ export class AppSidebarComponent {
     const authData = this.authService.getUserRoleAndCompanyType();
     const role = (authData.role || '').toLowerCase();
     const companyType = (authData.companyType || '').toUpperCase();
+    const claims = this.authService.getTokenClaims();
+    const approveFg = (claims?.approve_fg || '').toLowerCase();
 
     const baseItems: NavItem[] = [
       { name: "Dashboard", path: "/", icon: ICONS.dashboard }
     ];
+
+    if (approveFg === 'k' && companyType !== 'ADMIN') {
+      this.navItems = baseItems;
+      return;
+    }
 
     if (companyType === 'ADMIN' && role === 'admin') {
       // Super Admin menu
@@ -156,8 +169,9 @@ export class AppSidebarComponent {
         { name: "Credit Requests", path: "/management/credit-requests", new: true, icon: ICONS.buyerBids },
         { name: "Products", path: "/management/products", icon: ICONS.product },
         { name: "Categories", path: "/management/categories", icon: ICONS.category },
-        { name: "Static Values", path: "/management/static-values-catalog", icon: ICONS.settings },
+        { name: "Settings", path: "/management/static-values-catalog", icon: ICONS.settings },
         { name: "Homepage Settings", path: "/management/homepage-static-values-catalog", icon: ICONS.homepage },
+        { name: "Add Advertisement", path: "/management/advertisements", icon: ICONS.premier },
         { name: "Users", path: "/management/users", icon: ICONS.users }
       );
     } else if (companyType === 'MANUFACTURER' || companyType === 'WHOLESALER' || companyType === 'DISTRIBUTOR' || companyType === 'DEALER') {
@@ -167,12 +181,24 @@ export class AppSidebarComponent {
       }
       baseItems.push(
         { name: "Products", path: "/management/products", icon: ICONS.product },
-        { name: "My Orders", path: "/management/BuyerBids", icon: ICONS.buyerBids },
-        { name: "Add Order", path: "/management/orders/add", icon: ICONS.addOrder },
-        { name: "Track Order", path: "/management/orders/track", icon: ICONS.trackOrder },
-        { name: "Sales Board", path: "/management/SalesBoard", icon: ICONS.salesBoard },
-        { name: "Quotations", path: "/management/quotations", icon: ICONS.quotations },
-        { name: "Buyers Request", path: "/management/buyers-requests", icon: ICONS.buyerBids }
+        {
+          name: "Buyers",
+          icon: ICONS.addOrder,
+          subItems: [
+            { name: "My Order", path: "/management/BuyerBids" },
+            { name: "Add Order", path: "/management/orders/add" },
+            { name: "Track Order", path: "/management/orders/track" }
+          ]
+        },
+        {
+          name: "Sellers",
+          icon: ICONS.salesBoard,
+          subItems: [
+            { name: "Quotation", path: "/management/quotations" },
+            { name: "Buyers Request", path: "/management/buyers-requests" },
+            { name: "Sales Board", path: "/management/SalesBoard" }
+          ]
+        }
       );
     } else if (companyType === 'RETAILER') {
       // R-Admin sees Users (own company only); Editors do not
@@ -181,9 +207,15 @@ export class AppSidebarComponent {
       }
       baseItems.push(
         { name: "Products", path: "/management/products", icon: ICONS.product },
-        { name: "My Orders", path: "/management/BuyerBids", icon: ICONS.buyerBids },
-        { name: "Add Order", path: "/management/orders/add", icon: ICONS.addOrder },
-        { name: "Track Order", path: "/management/orders/track", icon: ICONS.trackOrder }
+        {
+          name: "Buyers",
+          icon: ICONS.addOrder,
+          subItems: [
+            { name: "My Order", path: "/management/BuyerBids" },
+            { name: "Add Order", path: "/management/orders/add" },
+            { name: "Track Order", path: "/management/orders/track" }
+          ]
+        }
       );
     }
 

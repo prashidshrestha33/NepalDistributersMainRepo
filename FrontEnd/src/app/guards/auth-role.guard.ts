@@ -22,6 +22,8 @@ export class AuthRoleGuard implements CanActivate {
     }
 
     const { role, companyType } = this.authService.getUserRoleAndCompanyType();
+    const claims = this.authService.getTokenClaims();
+    const approveFg = (claims?.approve_fg || '').toLowerCase();
     const url = state.url.toLowerCase();
     const isRoute = (path: string) => url.includes(path.toLowerCase());
 
@@ -30,10 +32,20 @@ export class AuthRoleGuard implements CanActivate {
       return true;
     }
 
-    // 2. Super Admin-only pages: Transactions, Homepage Settings, Company
+    // 1b. KYC Required (K) — only allow Dashboard ('/')
+    if (approveFg === 'k') {
+      const cleanPath = url.split('?')[0];
+      if (cleanPath === '/' || cleanPath === '') {
+        return true;
+      }
+      return this.router.createUrlTree(['/']);
+    }
+
+    // 2. Super Admin-only pages: Transactions, Homepage Settings, Company, Advertisements
     if (
       isRoute('/management/transactions') ||
       isRoute('/management/homepage-static-values-catalog') ||
+      isRoute('/management/advertisements') ||
       isRoute('/management/company')
     ) {
       return this.router.createUrlTree(['/']);

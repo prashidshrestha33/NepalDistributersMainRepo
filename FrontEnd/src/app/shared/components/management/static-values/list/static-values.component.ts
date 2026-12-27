@@ -62,17 +62,28 @@ export class StaticValuesComponent implements OnInit {
     return t.includes('manufactur');
   }
 
+  get isUnitCatalog(): boolean {
+    const t = (this.catalogName || this.catalogTitle || '').toLowerCase();
+    return t.includes('unit');
+  }
+
   get requiresApproval(): boolean {
-    return this.isBrandCatalog || this.isManufactureCatalog;
+    return this.isBrandCatalog || this.isManufactureCatalog || this.isUnitCatalog;
   }
 
   isApproved(item: StaticValue): boolean {
     const anyItem = item as any;
     const raw = (anyItem.approveFg ?? anyItem.ApproveFg ?? anyItem.status ?? anyItem.Status ?? '').toString().toUpperCase();
     if (raw === 'Y' || raw === 'APPROVED' || raw === 'ACTIVE') return true;
-    if (raw === 'N' || raw === 'PENDING' || raw === 'REJECTED') return false;
+    if (raw === 'N' || raw === 'R' || raw === 'PENDING' || raw === 'REJECTED') return false;
     // Fallback for catalogs that don't require approval
     return !this.requiresApproval;
+  }
+
+  isRejected(item: StaticValue): boolean {
+    const anyItem = item as any;
+    const raw = (anyItem.approveFg ?? anyItem.ApproveFg ?? anyItem.status ?? anyItem.Status ?? '').toString().toUpperCase();
+    return raw === 'R' || raw === 'REJECTED';
   }
 
   canDelete(item: StaticValue): boolean {
@@ -146,6 +157,25 @@ export class StaticValuesComponent implements OnInit {
       },
       error: (err) => {
         alert('Failed to approve entry: ' + (err.message || 'Unknown error'));
+      }
+    });
+  }
+
+  rejectEntry(item: StaticValue): void {
+    if (!this.isSuperAdmin) return;
+    const payload: any = {
+      ...item,
+      catalogId: (item.catalogId && item.catalogId > 0) ? item.catalogId : (this.catalogId || 0),
+      approveFg: 'R',
+      status: 'Rejected'
+    };
+    this.service.updateStaticValue(payload).subscribe({
+      next: () => {
+        this.successMessage = `"${item.staticData || item.staticValueKey || 'Entry'}" rejected.`;
+        this.showSuccessModal = true;
+      },
+      error: (err) => {
+        alert('Failed to reject entry: ' + (err.message || 'Unknown error'));
       }
     });
   }

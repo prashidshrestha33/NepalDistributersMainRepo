@@ -273,6 +273,12 @@ export const routes: Routes = [
             title: 'Homepage Settings'
           },
           {
+            path: 'advertisements',
+            loadComponent: () => import('./shared/components/management/advertisements/advertisements.component').then(m => m.AdvertisementsComponent),
+            canActivate: [AuthRoleGuard],
+            title: 'Add Advertisement'
+          },
+          {
             path: 'static-values/add',
             component: StaticValueFormComponent,
             title: 'Add Static Value'

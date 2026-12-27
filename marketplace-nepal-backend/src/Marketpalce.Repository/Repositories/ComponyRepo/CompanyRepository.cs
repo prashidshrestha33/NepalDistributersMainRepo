@@ -517,14 +517,57 @@ WHERE id = @CompanyId;
             }
         }
 
-        public async Task<int> AddCompanyCreditsAsync(long companyId, int amount)
+        public async Task<int> AddCompanyCreditsAsync(long companyId, int amount, string? activity = null, long? referenceId = null, string? createdBy = null)
         {
             const string sql = @"
                 UPDATE dbo.companies
                 SET credits = ISNULL(credits, 0) + @Amount, updated_at = SYSUTCDATETIME()
                 OUTPUT INSERTED.credits
                 WHERE id = @CompanyId;";
-            return await _db.QuerySingleAsync<int>(sql, new { CompanyId = companyId, Amount = amount });
+            var newCredits = await _db.QuerySingleAsync<int>(sql, new { CompanyId = companyId, Amount = amount });
+            await LogCreditHistoryAsync(
+                companyId,
+                amount,
+                newCredits,
+                string.IsNullOrWhiteSpace(activity) ? (amount >= 0 ? "Admin Credit Added" : "Admin Credit Deducted") : activity,
+                referenceId,
+                createdBy);
+            return newCredits;
+        }
+
+        public async Task LogCreditHistoryAsync(long companyId, decimal changeAmount, decimal? balanceAfter, string activity, long? referenceId = null, string? createdBy = null)
+        {
+            const string sql = @"
+                INSERT INTO dbo.company_credit_history (company_id, change_amount, balance_after, activity, reference_id, created_at, created_by)
+                VALUES (@CompanyId, @ChangeAmount, @BalanceAfter, @Activity, @ReferenceId, SYSUTCDATETIME(), @CreatedBy);";
+            await _db.ExecuteAsync(sql, new
+            {
+                CompanyId = companyId,
+                ChangeAmount = changeAmount,
+                BalanceAfter = balanceAfter,
+                Activity = activity,
+                ReferenceId = referenceId,
+                CreatedBy = createdBy
+            });
+        }
+
+        public async Task<IEnumerable<dynamic>> GetCreditHistoryAsync(long companyId, int? limit = null)
+        {
+            var topClause = limit.HasValue && limit.Value > 0 ? $"TOP ({limit.Value})" : string.Empty;
+            var sql = $@"
+                SELECT {topClause}
+                    id AS Id,
+                    company_id AS CompanyId,
+                    change_amount AS ChangeAmount,
+                    balance_after AS BalanceAfter,
+                    activity AS Activity,
+                    reference_id AS ReferenceId,
+                    created_at AS CreatedAt,
+                    created_by AS CreatedBy
+                FROM dbo.company_credit_history
+                WHERE company_id = @CompanyId
+                ORDER BY created_at DESC, id DESC;";
+            return await _db.QueryAsync<dynamic>(sql, new { CompanyId = companyId });
         }
     }
 }
